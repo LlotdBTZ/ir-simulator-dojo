@@ -1,6 +1,6 @@
 # Scenario authoring guide
 
-A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js` is the reference implementation.
+A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js` and `scenarios/oauth-consent-phishing.js` are the reference implementations.
 
 Adding a scenario never requires engine changes. The engine provides a fixed vocabulary of **actions** (what the responder can do), **events** (what the world does to the responder), and **matchers** (how the timeline and grader recognize actions). A scenario composes those.
 
@@ -107,6 +107,22 @@ seed: {
   },
 
   pullRequests: [],   // usually opened by a timeline event instead
+
+  // microsoft.graph.servicePrincipal (enterprise applications). requestedScopes is a simulator
+  // convenience: the delegated permissions the app asks for (shown in the console and used by admin consent).
+  servicePrincipals: [{
+    id, appId, displayName, publisherName, verifiedPublisher: { displayName } | null,
+    appOwnerOrganizationId,            // different from org.tenantId = "External tenant"
+    accountEnabled: true, signInAudience: 'AzureADMultipleOrgs', homepage, replyUrls: [], requestedScopes: ['Mail.Read'],
+  }],
+
+  // microsoft.graph.oAuth2PermissionGrant (delegated consent)
+  oauth2PermissionGrants: [{ id, clientId: '<app service principal id>', consentType: 'Principal' | 'AllPrincipals',
+                             principalId: '<user id>' | null, resourceId: '<resource service principal id>', scope: 'User.Read Mail.Read' }],
+
+  // microsoft.graph.authorizationPolicy: the tenant user-consent setting. Omit for the default (users may consent to any app).
+  authorizationPolicy: { id: 'authorizationPolicy', displayName: 'Authorization Policy',
+    defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] } },
 }
 ```
 
@@ -157,6 +173,8 @@ pr: {
 }
 ```
 
+If an effect can't apply when the PR merges (for example, its target was already deleted), the world is left unchanged and the reason is recorded in the PR's `effectErrors`; it never crashes the run.
+
 ## Actions (the responder's vocabulary)
 
 Every responder action is logged as `{ seq, t, at, wall, type, target, payload }`. The `target` is what matchers compare against.
@@ -164,6 +182,11 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | Action `type` | Payload | `target` |
 |---|---|---|
 | `user.setAccountEnabled` | `userId, enabled` | user id |
+| `servicePrincipal.setAccountEnabled` | `servicePrincipalId, enabled` | service principal id |
+| `servicePrincipal.delete` | `servicePrincipalId` (also removes its grants) | service principal id |
+| `servicePrincipal.grantAdminConsent` | `servicePrincipalId` (creates an `AllPrincipals` grant) | service principal id |
+| `oauth2Grant.delete` | `grantId` | grant id |
+| `tenant.setUserConsent` | `policy: 'all' \| 'verifiedLow' \| 'none'` | `authorizationPolicy` |
 | `user.resetPassword` | `userId, forceChangePasswordNextSignIn` | user id |
 | `user.revokeSessions` | `userId` | user id |
 | `authMethod.delete` | `userId, methodId` | method id |
@@ -176,7 +199,7 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `pr.comment` / `pr.approve` / `pr.requestChanges` | `number, body` | PR number as a string |
 | `pr.merge` | `number` | PR number as a string |
 | `pr.close` | `number, body?` | PR number as a string |
-| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
+| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
 
 Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Invalidate all refresh tokens for user`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
 
@@ -235,6 +258,7 @@ answerKey: {
   ],
 
   // Point penalties (points: 0 = flagged as a risky action without a penalty).
+  // `unlessPrecededBy` works here too, e.g. deleting an app is only penalized if its permissions weren't reviewed first.
   deductions: [{ id: 'weakened-breakglass', points: 5, match: { … }, message }],
 
   // Notes rubric. Each concept has groups of synonyms; a group is hit by any one term.
@@ -264,4 +288,5 @@ answerKey: {
 - [ ] Every `required` item and `rubric` concept has an `evidence.route` that lands on the proof.
 - [ ] Your `modelAnswer` scores 100% against your own rubric (see the test in `tests/grader.test.js`).
 - [ ] Tests: a perfect run passes; each critical fail fails; at least one order violation is flagged.
+- [ ] An end-to-end module in `tools/e2e/scenarios/` with a perfect run and a critical-fail run, registered in `tools/e2e/playtest.mjs`.
 - [ ] Only fictional data and documentation-range IPs.

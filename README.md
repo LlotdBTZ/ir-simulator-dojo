@@ -14,6 +14,8 @@
 | ![Sign-in log detail](docs/screenshots/sign-in-logs.png) | ![Pull request review](docs/screenshots/code-review.png) |
 | **Team chat** | **Results** |
 | ![Chat](docs/screenshots/chat.png) | ![Results](docs/screenshots/results-fail.png) |
+| **Enterprise app permissions** (scenario 2) | **Audit log** |
+| ![Enterprise application permissions](docs/screenshots/enterprise-app.png) | ![Audit log detail](docs/screenshots/audit-log.png) |
 
 ## How to play
 
@@ -44,14 +46,14 @@ npm test          # unit tests: engine and grader (node:test)
 npm run e2e       # end-to-end playtest in headless Chrome/Edge
 ```
 
-The end-to-end playtest serves this checkout on a random local port and plays scenario 1 through the real UI twice: a perfect run (must PASS with 100) and a run that approves the bad pull request (must FAIL on a critical). It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play. CI runs it on every push and pull request; the site only deploys when both the unit tests and the playtest pass.
+The end-to-end playtest serves this checkout on a random local port and plays every scenario through the real UI twice: a perfect run (must PASS with 100) and a run with a critical mistake (must FAIL on that critical). Each scenario's runs live in `tools/e2e/scenarios/`; use `--scenario <id>` to play just one. It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play. CI runs it on every push and pull request; the site only deploys when both the unit tests and the playtest pass.
 
 ## Scenarios
 
 | # | Scenario | Status |
 |---|---|---|
 | 1 | **MFA fatigue → compromised account.** A finance user is push-bombed overnight, approves one prompt, and the attacker registers their own authenticator, signs in from a second country and accesses mail and SharePoint. Manager pressure, an "add her to the exclusion group" suggestion, and a PR that does exactly that. | ✅ Playable |
-| 2 | OAuth consent phishing | Planned |
+| 2 | **OAuth consent phishing.** A sales rep approves a "document viewer" app from a partner-themed lure. The unverified multi-tenant app reads and sends mail as its victims, spreads the lure internally, and two more users consent without reporting it. Sales insists it's a partner tool, a PR asks for tenant-wide admin consent, and a second PR proposes the real fix. | ✅ Playable |
 | 3 | Token theft / impossible travel | Planned |
 
 ## Architecture
@@ -97,7 +99,7 @@ flowchart LR
 - **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target.
 - **Apps** (`src/apps`): Identity console, Tickets, Chat and Code review. They are original, generic UIs and never touch state directly.
 - **Grader** (`src/grader`): pure functions over the action log, combined into one structured result object. Notes are graded through an async `gradeNotes(notes, rubric)` interface. The default is a keyword/concept rubric (synonym groups with wildcards and word boundaries); an AI grader can implement the same interface later.
-- **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, and authentication method `@odata.type`s), so what you practice carries over to real tooling.
+- **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, authentication method `@odata.type`s, `servicePrincipal.verifiedPublisher`, `oAuth2PermissionGrant.consentType`/`scope`, and `authorizationPolicy` permission grant policies), so what you practice carries over to real tooling.
 
 ```
 index.html            app shell
@@ -110,7 +112,7 @@ scenarios/            index.js (registry) + one module per scenario
 tests/                node:test suites for the engine and grader
 docs/                 SCENARIO_AUTHORING.md, screenshots
 tools/serve.mjs       zero-dependency local server
-tools/e2e/            headless-browser playtest (DevTools protocol, no dependencies)
+tools/e2e/            headless-browser playtests, one module per scenario (DevTools protocol, no dependencies)
 ```
 
 ## Add a scenario
@@ -127,7 +129,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 
 - [x] Engine, identity console, tickets, chat, code review, grader, results
 - [x] Scenario 1: MFA fatigue → compromised account
-- [ ] Scenario 2: OAuth consent phishing (enterprise apps, consent grants, service principal sign-ins)
+- [x] Scenario 2: OAuth consent phishing (enterprise apps, delegated permission grants, user consent settings)
 - [ ] Scenario 3: token theft / impossible travel (non-interactive sign-ins, token protection, CAE)
 - [ ] AI teammates: dynamic chat replies behind the scripted-chat interface
 - [ ] AI notes grading: an LLM-backed `gradeNotes()` alongside the keyword rubric
