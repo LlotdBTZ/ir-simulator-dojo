@@ -44,7 +44,7 @@ npm test          # unit tests: engine and grader (node:test)
 npm run e2e       # end-to-end playtest in headless Chrome/Edge
 ```
 
-The end-to-end playtest serves this checkout on a random local port and plays scenario 1 through the real UI twice: a perfect run (must PASS with 100) and a run that approves the bad pull request (must FAIL on a critical). It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play.
+The end-to-end playtest serves this checkout on a random local port and plays scenario 1 through the real UI twice: a perfect run (must PASS with 100) and a run that approves the bad pull request (must FAIL on a critical). It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play. CI runs it on every push and pull request; the site only deploys when both the unit tests and the playtest pass.
 
 ## Scenarios
 
