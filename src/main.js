@@ -102,7 +102,10 @@ async function onFinished() {
     session.result = { error: String(e.message ?? e) };
   }
   session.grading = false;
+  document.getElementById('toasts')?.replaceChildren();
   go('#/results');
+  renderControls();
+  renderRail();
 }
 
 export const defaultChannel = () => session?.engine.select.channels()[0]?.id;

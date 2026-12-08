@@ -49,7 +49,7 @@ export async function grade({ answerKey: ak, log, notes = '', startIso, notesGra
   const strengths = [];
   for (const r of required) if (r.done) strengths.push(r.label);
   if (containment?.targetSeconds && containment.seconds <= containment.targetSeconds) {
-    strengths.push(`Fast containment: ${containment.label} within ${Math.round(containment.seconds / 60)} min of the ticket`);
+    strengths.push(`Fast containment: ${containment.label} within ${Math.max(1, Math.ceil(containment.seconds / 60))} min of the ticket opening`);
   }
   const orderRulesTriggered = (ak.order ?? []).some((rule) => firstMatch(log, rule.after));
   if (orderRulesTriggered && !order.length && !critical.length) strengths.push('Correct order of operations: access restored only after containment');
