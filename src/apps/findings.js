@@ -2,8 +2,7 @@
 import { h, mount } from '../ui/dom.js';
 import { table, pageHead, button } from '../ui/components.js';
 import { fmtShort } from '../ui/format.js';
-
-const REASON_MAX = 160;
+import { REASON_MAX } from '../engine/actions.js';
 
 const KIND_LABELS = {
   signIn: 'Sign-in', audit: 'Audit entry', user: 'User', authMethod: 'Authentication method', group: 'Group', caPolicy: 'CA policy',

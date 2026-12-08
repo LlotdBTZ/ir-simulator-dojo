@@ -1,6 +1,7 @@
 // Shared UI components built on the h() helper.
 import { h, icon } from './dom.js';
 import { initials } from './format.js';
+import { REASON_MAX } from '../engine/actions.js';
 
 // ---------- Modal ----------
 let openModals = 0;
@@ -196,7 +197,40 @@ export function flagButton(ctx, kind, id, label) {
     dataset: { test: `flag-${kind}-${id}` },
     onclick: (e) => {
       e.stopPropagation();
-      ctx.act(on ? 'finding.unflag' : 'finding.flag', { kind, id: String(id), label }, on ? 'Flag removed' : 'Flagged as a finding: add a reason on the Findings page');
+      if (on) ctx.act('finding.unflag', { kind, id: String(id) }, 'Flag removed');
+      else openFlagDialog(ctx, kind, String(id), label);
     },
   }, '⚑', on ? ' Flagged' : ' Flag');
+}
+
+/** Flag dialog: shows what is being flagged and takes an optional one-line reason (Enter flags). */
+function openFlagDialog(ctx, kind, id, label) {
+  const reason = h('input', {
+    class: 'input', type: 'text', maxlength: String(REASON_MAX), dataset: { test: 'flag-reason' },
+    placeholder: 'Why is this an error? (one line, optional)', 'aria-label': 'Why is this an error?',
+  });
+  const flag = () => {
+    if (!ctx.act('finding.flag', { kind, id, label }, 'Flagged as a finding')) return false;
+    const text = reason.value.trim();
+    if (text) ctx.act('finding.note', { kind, id, reason: text });
+    return undefined;
+  };
+  const dlg = modal({
+    title: 'Flag as a finding',
+    test: 'flag-dialog',
+    body: h('div', { class: 'stack' },
+      h('div', { class: 'subcard' }, h('strong', null, label)),
+      h('label', { class: 'field' }, 'Why is this an error? (not scored; shown in your debrief)', reason),
+      h('p', { class: 'hint', style: { margin: 0 } }, 'Flagging something harmless is a false positive and costs points.')),
+    actions: [
+      { label: 'Cancel' },
+      { label: 'Flag', kind: 'primary', test: 'confirm', onClick: flag },
+    ],
+  });
+  reason.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (flag() !== false) dlg.close();
+    }
+  });
 }

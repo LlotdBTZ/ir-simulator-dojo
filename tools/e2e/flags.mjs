@@ -1,22 +1,29 @@
 // Shared playtest helpers for flagging evidence through the UI.
-// Navigation uses the app's own routeForFlag() (the Findings page links), then clicks the Flag toggle.
+// Navigation uses the app's own routeForFlag() (the Findings page links), then clicks the Flag toggle
+// and confirms the flag dialog, optionally typing a one-line reason there.
 
-/** Flag one piece of evidence by its "kind:id" key. */
-export async function flagKey(b, key) {
+/** Flag one piece of evidence by its "kind:id" key; `reason` is typed into the flag dialog. */
+export async function flagKey(b, key, reason = '') {
   await b.run(`
     const [kind, ...rest] = ${JSON.stringify(key)}.split(':');
     const id = rest.join(':');
     const { routeForFlag } = await import(new URL('src/apps/findings.js', location.href).href);
     await go(routeForFlag({ select: window.__dojo.engine.select }, { kind, id }));
     await wait(100);
-    if (!window.__dojo.engine.select.isFlagged(kind, id)) await click('flag-' + kind + '-' + id);`);
+    if (!window.__dojo.engine.select.isFlagged(kind, id)) {
+      await click('flag-' + kind + '-' + id);
+      const input = await until(() => T('flag-reason'));
+      if (${JSON.stringify(reason)}) type(input, ${JSON.stringify(reason)});
+      await click('confirm');
+      await until(() => window.__dojo.engine.select.isFlagged(kind, id));
+    }`);
 }
 
 /**
  * Flag one target of every planted error in the running scenario. For each error it picks the first
  * target that still exists in the world (a revoked grant, for example, can no longer be opened).
  */
-export async function flagAllPlanted(b) {
+export async function flagAllPlanted(b, { inlineReasons = false } = {}) {
   const keys = await b.run(`
     const s = window.__dojo.engine.select;
     const exists = (kind, id) => {
@@ -33,7 +40,7 @@ export async function flagAllPlanted(b) {
     };
     return window.__dojo.engine.scenario.answerKey.findings.map((f) =>
       f.targets.find((t) => { const [k, ...r] = t.split(':'); return exists(k, r.join(':')); }) ?? f.targets[0]);`);
-  for (const key of keys) await flagKey(b, key);
+  for (const key of keys) await flagKey(b, key, inlineReasons ? `Planted error at ${key.split(':')[0]} evidence` : '');
   return keys.length;
 }
 

@@ -1,5 +1,5 @@
 // Scenario 2 playtests: a perfect run, and a run that grants tenant-wide admin consent in the console (and flags a decoy).
-import { flagAllPlanted, flagDecoy, addReasons } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy } from '../flags.mjs';
 const NOTES = `Root cause: OAuth consent phishing (illicit consent grant). No password was stolen.
 
 Evidence: Tomas Novak, Grace Mensah and Owen Clarke consented to "KRL Secure Doc Viewer", an unverified publisher app registered in an external tenant. It holds Mail.ReadWrite, Mail.Send, Files.Read.All, Contacts.Read and offline_access, and used them in non-interactive sign-ins from 198.51.100.77 (Amsterdam) from 14:15.
@@ -59,8 +59,7 @@ async function playPerfect(b, shot) {
   await shot('consent-settings');
 
   // Flag every planted error
-  await flagAllPlanted(b);
-  await addReasons(b);
+  await flagAllPlanted(b, { inlineReasons: true });
   await b.run(`await click('nav-findings');`);
   await shot('findings');
 

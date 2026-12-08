@@ -1,5 +1,5 @@
 // Scenario 3 playtests: a perfect run, and a "bulk-dismiss both alerts" run that must FAIL (and flags a decoy).
-import { flagAllPlanted, flagDecoy, addReasons } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy } from '../flags.mjs';
 const NOTES = `Rina Takahashi: confirmed compromise via adversary-in-the-middle (AiTM) phishing and session token theft. The "benefits enrollment" link proxied her sign-in through 198.51.100.140 (Frankfurt); she approved MFA herself. The stolen token was replayed from 203.0.113.88 (Johannesburg) with "MFA requirement satisfied by claim in the token" and an anomalous token detection.
 
 Persistence: DESKTOP-7Q2K9 was registered to her account from the attacker IP at 09:31.
@@ -66,8 +66,7 @@ async function playPerfect(b, shot) {
   await b.run(`await click('channel-dm-dev'); type(T('chat-input'), 'Hi Dev, checked your sign-ins: all good, alert dismissed. Good luck with the talk.'); await click('chat-send');`);
 
   // Flag every planted error
-  await flagAllPlanted(b);
-  await addReasons(b);
+  await flagAllPlanted(b, { inlineReasons: true });
   await b.run(`await click('nav-findings');`);
   await shot('findings');
 
