@@ -1,0 +1,15 @@
+{
+  "name": "ir-simulator-dojo",
+  "version": "0.1.0",
+  "description": "Browser-based incident response training simulator: investigate a fictional identity compromise with mock admin tools, respond under pressure, and get graded.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
