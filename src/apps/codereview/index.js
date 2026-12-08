@@ -76,7 +76,7 @@ function renderPr(el, ctx, number, tab) {
     }),
     h('div', { class: 'pr-sub' },
       stateBadge(pr.state),
-      h('span', null, h('strong', null, who(ctx, pr.author)), ` wants to merge 1 commit into `, h('code', { class: 'branch' }, pr.base), ' from ', h('code', { class: 'branch' }, pr.head)),
+      h('span', null, h('strong', null, who(ctx, pr.author)), pr.state === 'merged' ? ' merged 1 commit into ' : pr.state === 'closed' ? ' wanted to merge 1 commit into ' : ' wants to merge 1 commit into ', h('code', { class: 'branch' }, pr.base), ' from ', h('code', { class: 'branch' }, pr.head)),
       pr.labels?.length ? h('span', { class: 'row', style: { gap: '4px' } }, pr.labels.map((l) => badge(l))) : null),
     h('div', { class: 'tabs', role: 'tablist' },
       [['conversation', 'Conversation', pr.comments.length + pr.reviews.length + 1], ['files', 'Files changed', pr.files.length], ['checks', 'Checks', pr.checks.length]].map(([id, label, n]) =>

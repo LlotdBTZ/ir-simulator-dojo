@@ -381,7 +381,9 @@ function renderLanding() {
             'a manager wants it fixed now, and a teammate has a "quick fix". Investigate with mock identity, ticketing, chat and code-review tools, ',
             'contain the threat, write it up, and get graded.'),
           h('div', { class: 'row', style: { marginTop: '16px' } },
-            h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
+            session && !session.engine.finished
+              ? h('a', { class: 'btn btn-primary btn-lg', href: '#/tickets', dataset: { test: 'landing-resume' } }, `Resume: ${session.meta.title}`)
+              : h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
             h('a', { class: 'btn btn-lg', href: 'https://github.com/LlotdBTZ/ir-simulator-dojo#readme', target: '_blank', rel: 'noopener' }, 'How it works'))),
         h('div', { class: 'hero-panel', 'aria-hidden': 'true' },
           h('div', null, h('span', { class: 'k' }, '01:58 '), 'push denied · 203.0.113.47 · Bucharest'),
