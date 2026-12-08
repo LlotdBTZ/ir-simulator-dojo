@@ -20,9 +20,17 @@ export const scenarios = [
     tags: ['Identity', 'Consent phishing', 'Enterprise apps', 'Change control'],
     load: () => import('./oauth-consent-phishing.js'),
   },
+  {
+    id: 'token-theft',
+    title: 'Token theft / impossible travel',
+    summary: 'Two "impossible travel" alerts land in your queue. One is a finance controller on a business trip. The other is a stolen session being replayed without an MFA prompt. Tell them apart, and evict the attacker.',
+    difficulty: 'Advanced',
+    estMinutes: 25,
+    tags: ['Identity', 'Token theft', 'AiTM', 'Alert triage'],
+    load: () => import('./token-theft.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
 export const comingSoon = [
-  { title: 'Token theft / impossible travel', summary: 'A session token replayed from another continent without an MFA prompt. Is it a VPN, or an adversary-in-the-middle?' },
 ];
