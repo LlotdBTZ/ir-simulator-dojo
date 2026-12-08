@@ -1,3 +1,140 @@
 # IR Simulator Dojo
 
-Browser-based incident response training simulator. Work in progress.
+**Incident response practice in your browser.** IR Simulator Dojo drops you into a realistic security incident at a fictional company. A ticket lands in your queue, the sign-in logs tell a story, a manager wants the user back online *now*, and a teammate has a "quick fix" waiting in a pull request. You investigate and respond with mock identity, ticketing, chat and code-review tools while the clock runs. When you close the ticket with your notes, the simulator grades you: PASS/FAIL, a score, what you did well, what you missed (linked to the exact evidence), any risky actions, and a model answer. It is a static site with zero dependencies, built for interview practice and for learning the identity-investigation workflow.
+
+> **Play it:** https://llotdbtz.github.io/ir-simulator-dojo/
+
+![Landing page](docs/screenshots/landing.png)
+
+<!-- GIF placeholder: record a 30-second run-through and save it as docs/screenshots/demo.gif -->
+<!-- ![Demo](docs/screenshots/demo.gif) -->
+
+| Sign-in logs | Code review |
+|---|---|
+| ![Sign-in log detail](docs/screenshots/sign-in-logs.png) | ![Pull request review](docs/screenshots/code-review.png) |
+| **Team chat** | **Results** |
+| ![Chat](docs/screenshots/chat.png) | ![Results](docs/screenshots/results-fail.png) |
+
+## How to play
+
+1. **Start a scenario** from the landing page and read the briefing.
+2. **Triage.** Open the ticket assigned to you in **Tickets**. Watch **Chat** and **Code review**: teammates message you as the morning goes on.
+3. **Investigate** in the **Identity console**:
+   - Sign-in logs: filter by user, status, IP, location or app, and open a row for the basic info, location, device, authentication details and Conditional Access results.
+   - Audit logs, users and their authentication methods, groups, and Conditional Access policies.
+4. **Respond.** Contain the threat: disable or enable the account, reset the password, revoke sessions, delete authentication methods, and manage group membership or CA exclusions. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
+5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar.
+6. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
+7. **Debrief.** Follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
+
+### Run it locally
+
+ES modules must be served over HTTP, so open the app through a local static server rather than from disk:
+
+```bash
+npm start                 # zero-dependency Node server → http://localhost:8080
+# or
+python -m http.server 8080
+```
+
+Run the tests (Node 22+, no install step):
+
+```bash
+npm test
+```
+
+## Scenarios
+
+| # | Scenario | Status |
+|---|---|---|
+| 1 | **MFA fatigue → compromised account.** A finance user is push-bombed overnight, approves one prompt, and the attacker registers their own authenticator, signs in from a second country and accesses mail and SharePoint. Manager pressure, an "add her to the exclusion group" suggestion, and a PR that does exactly that. | ✅ Playable |
+| 2 | OAuth consent phishing | Planned |
+| 3 | Token theft / impossible travel | Planned |
+
+## Architecture
+
+Plain HTML, CSS and JavaScript ES modules: no framework, no build step and no runtime dependencies. The engine and grader have no DOM dependency, so the unit tests drive exactly the same code as the browser.
+
+```mermaid
+flowchart LR
+  subgraph Scenario["/scenarios (data)"]
+    S1[seed: users, groups, CA policies,<br/>sign-ins, audits, tickets, chat]
+    S2[timeline: scheduled and<br/>action-triggered events]
+    S3[answer key: required actions,<br/>order rules, critical fails,<br/>rubric, model answer]
+  end
+
+  subgraph Engine["/src/engine"]
+    L[loader<br/>validate + clone] --> W[(world state)]
+    T[timeline<br/>sim clock, speed, skip] -->|events| W
+    D[dispatch] -->|action handlers| W
+    D --> AL[(action log<br/>timestamped, with targets)]
+    AL -->|triggers| T
+  end
+
+  subgraph Apps["/src/apps"]
+    ID[Identity console]
+    TK[Tickets]
+    CH[Chat]
+    CR[Code review]
+  end
+
+  subgraph Grader["/src/grader"]
+    R[rule checks<br/>required, order, critical, deductions]
+    N[notes grader<br/>keyword rubric, swappable for AI]
+  end
+
+  S1 & S2 --> L
+  Apps -- "select.* (read copies)" --> W
+  Apps -- "dispatch(type, payload)" --> D
+  AL --> R
+  S3 --> R & N
+  R & N --> RES[Results screen]
+```
+
+- **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target.
+- **Apps** (`src/apps`): Identity console, Tickets, Chat and Code review. They are original, generic UIs and never touch state directly.
+- **Grader** (`src/grader`): pure functions over the action log, combined into one structured result object. Notes are graded through an async `gradeNotes(notes, rubric)` interface. The default is a keyword/concept rubric (synonym groups with wildcards and word boundaries); an AI grader can implement the same interface later.
+- **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, and authentication method `@odata.type`s), so what you practice carries over to real tooling.
+
+```
+index.html            app shell
+src/engine/           loader, state, actions, timeline, action log, matchers, events
+src/apps/             identity/, tickets/, chat/, codereview/
+src/grader/           rules.js, notesGrader.js, grader.js
+src/results/          results screen
+src/ui/               DOM helper, shared components, formatting
+scenarios/            index.js (registry) + one module per scenario
+tests/                node:test suites for the engine and grader
+docs/                 SCENARIO_AUTHORING.md, screenshots
+tools/serve.mjs       zero-dependency local server
+```
+
+## Add a scenario
+
+Scenarios are data. Adding one requires **no engine changes**:
+
+1. Create `scenarios/<your-id>.js` exporting a default object with `seed`, `timeline` and `answerKey` (copy `mfa-fatigue.js` as a starting point).
+2. Register it in `scenarios/index.js`.
+3. Add a test that plays a perfect run and a failing run through `tests/helpers.js`'s `play()`.
+
+The full schema, the action vocabulary, matcher syntax and an annotated example are in **[docs/SCENARIO_AUTHORING.md](docs/SCENARIO_AUTHORING.md)**.
+
+## Roadmap
+
+- [x] Engine, identity console, tickets, chat, code review, grader, results
+- [x] Scenario 1: MFA fatigue → compromised account
+- [ ] Scenario 2: OAuth consent phishing (enterprise apps, consent grants, service principal sign-ins)
+- [ ] Scenario 3: token theft / impossible travel (non-interactive sign-ins, token protection, CAE)
+- [ ] AI teammates: dynamic chat replies behind the scripted-chat interface
+- [ ] AI notes grading: an LLM-backed `gradeNotes()` alongside the keyword rubric
+- [ ] Recorded demo GIF, keyboard shortcuts, saved progress
+
+## Disclaimer
+
+IR Simulator Dojo is an independent, open-source educational project. It is **not affiliated with, endorsed by, or sponsored by** Microsoft, Atlassian, Slack, GitHub or any other vendor. The tools in the simulator are original, generic interfaces "inspired by" common admin, ticketing, chat and code-review products; no vendor logos or UI assets are used. Product and service names that appear in simulated log data (for example, application names in sign-in records) are used only to describe what the data represents, and belong to their respective owners.
+
+**Everything is fictional:** the company (Kestrel Ridge Logistics), people, tenant, devices and identifiers. All IP addresses come from the documentation ranges reserved by RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), and the domain uses the reserved `.example` TLD. The scenarios and model answers are training material, not professional advice for a real incident.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,267 @@
+# Scenario authoring guide
+
+A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js` is the reference implementation.
+
+Adding a scenario never requires engine changes. The engine provides a fixed vocabulary of **actions** (what the responder can do), **events** (what the world does to the responder), and **matchers** (how the timeline and grader recognize actions). A scenario composes those.
+
+```
+scenarios/
+  index.js          registry: { id, title, summary, difficulty, estMinutes, tags, load: () => import('./x.js') }
+  mfa-fatigue.js    export default { id, title, briefing, objectives, clock, seed, timeline, answerKey }
+```
+
+## Top-level shape
+
+```js
+export default {
+  id: 'mfa-fatigue',                       // unique, URL-safe
+  title: 'MFA fatigue → compromised account',
+  summary: '…',                            // one or two sentences for the landing card
+  difficulty: 'Intermediate',
+  estMinutes: 20,
+  tags: ['Identity', 'MFA fatigue'],
+  briefing: ['paragraph', 'paragraph'],    // shown before the start; don't give the answer away
+  objectives: ['Triage the ticket…', '…'], // neutral goals, not the required actions
+  clock: {
+    start: '2026-04-14T12:02:00Z',         // sim t = 0 (ISO 8601)
+    tz: 'America/New_York',                // display time zone for every timestamp
+  },
+  seed: { … },                             // initial world state (below)
+  timeline: [ … ],                         // events (below)
+  answerKey: { … },                        // grading (below)
+};
+```
+
+## `seed`: the world at t = 0
+
+Identity objects use **Microsoft Graph resource shapes and field names**. Only `id` is strictly required on each object, but the apps display the fields shown here.
+
+```js
+seed: {
+  org: { displayName: 'Kestrel Ridge Logistics', domain: 'kestrelridge.example', tenantId: '…' },
+
+  // Who "you" are. Actions you take are attributed to this identity in audit logs.
+  responder: { id: 'responder', displayName: 'IR On-call (you)', userPrincipalName: 'ir.oncall@…', ipAddress: '192.0.2.25' },
+
+  // Chat/ticket personas. `id` is what timeline events use in `from`.
+  // An optional `app` makes audit entries show an application actor instead of a user (e.g. a CI pipeline).
+  people: [{ id: 'sam', displayName: 'Sam Reyes', title: 'Systems Engineer', color: '#0d9488', userId: '<user id>' }],
+
+  // microsoft.graph.user + an embedded authenticationMethods[] array
+  users: [{
+    id, userPrincipalName, displayName, jobTitle, department, accountEnabled,
+    lastPasswordChangeDateTime, signInSessionsValidFromDateTime, manager,
+    authenticationMethods: [
+      { id, '@odata.type': '#microsoft.graph.passwordAuthenticationMethod' },              // cannot be deleted
+      { id, '@odata.type': '#microsoft.graph.microsoftAuthenticatorAuthenticationMethod',
+        displayName: 'Pixel 7', deviceTag, phoneAppVersion, createdDateTime },
+      { id, '@odata.type': '#microsoft.graph.phoneAuthenticationMethod', phoneNumber, phoneType },
+    ],
+  }],
+
+  // microsoft.graph.group + members[] (user ids). isManagedByCode shows an IaC warning in the UI.
+  groups: [{ id, displayName, description, securityEnabled: true, members: [], isManagedByCode: true }],
+
+  // microsoft.graph.conditionalAccessPolicy
+  conditionalAccessPolicies: [{
+    id, displayName, state: 'enabled' | 'disabled' | 'enabledForReportingButNotEnforced',
+    conditions: {
+      users: { includeUsers: ['All'], excludeUsers: [], includeGroups: [], excludeGroups: ['<group id>'] },
+      applications: { includeApplications: ['All'] },
+      clientAppTypes: ['all'], signInRiskLevels: [], userRiskLevels: [], locations: null,
+    },
+    grantControls: { operator: 'OR', builtInControls: ['mfa'] },
+  }],
+
+  // microsoft.graph.signIn (sorted newest-first automatically)
+  signIns: [{
+    id, createdDateTime, userId, userDisplayName, userPrincipalName,
+    appDisplayName, resourceDisplayName, clientAppUsed, ipAddress, isInteractive,
+    location: { city, state, countryOrRegion, geoCoordinates: { latitude, longitude } },
+    status: { errorCode: 500121, failureReason, additionalDetails },
+    riskLevelDuringSignIn: 'none' | 'low' | 'medium' | 'high', riskState, riskEventTypes_v2: ['unlikelyTravel'],
+    conditionalAccessStatus: 'success' | 'failure' | 'notApplied',
+    deviceDetail: { deviceId, displayName, operatingSystem, browser, isCompliant, isManaged, trustType },
+    appliedConditionalAccessPolicies: [{ id, displayName, enforcedGrantControls: ['Mfa'], result: 'reportOnlyFailure' }],
+    authenticationDetails: [{ authenticationStepDateTime, authenticationMethod, authenticationMethodDetail, succeeded, authenticationStepResultDetail }],
+    authenticationRequirement: 'multiFactorAuthentication',
+  }],
+
+  // microsoft.graph.directoryAudit
+  directoryAudits: [{
+    id, activityDateTime, activityDisplayName: 'User registered security info', category, loggedByService,
+    operationType, result: 'success', resultReason,
+    initiatedBy: { user: { displayName, userPrincipalName, ipAddress } },   // or { app: { displayName } }
+    targetResources: [{ id, displayName, type: 'User', userPrincipalName, modifiedProperties: [{ displayName, oldValue, newValue }] }],
+    additionalDetails: [{ key, value }],
+  }],
+
+  tickets: [{ key: 'HD-4119', type, summary, description, status, priority, reporter, assignee: 'jordan' | 'responder', labels, createdDateTime, updatedDateTime, comments: [] }],
+
+  chat: {
+    channels: [
+      { id: 'it-ops', name: '#it-ops', kind: 'channel', topic: '…' },
+      { id: 'dm-dev', name: 'Dev Kapoor', kind: 'dm', with: 'dev' },   // `with` = persona id
+    ],
+    messages: [{ id, channelId, from: '<persona id>', text, createdDateTime }],  // history before t = 0
+  },
+
+  pullRequests: [],   // usually opened by a timeline event instead
+}
+```
+
+**Fiction rules:** use only RFC 5737 documentation IPs (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), a `.example` domain, invented people and companies, and phone numbers in the `555-01xx` range.
+
+**Determinism:** don't use `Math.random()` or `Date.now()` when building the seed. Tests and deep links rely on identical ids every load. `mfa-fatigue.js` shows a tiny deterministic `gid(label)` GUID helper.
+
+## `timeline`: what happens to the responder
+
+Two kinds of events:
+
+```js
+timeline: [
+  // Scheduled: fires when sim time reaches `at` (seconds after clock.start)
+  { id: 'ticket-opened', at: 0, type: 'ticket.create', ticket: { key: 'HD-4127', summary, description, priority, reporter, assignee: 'responder', labels } },
+  { id: 'dev-dm-1', at: 50, type: 'chat.message', channel: 'dm-dev', from: 'dev', text: 'Can you turn her back on?' },
+
+  // `unless`: dropped at fire time if the responder already did something matching
+  { id: 'dev-dm-2', at: 330, type: 'chat.message', channel: 'dm-dev', from: 'dev', text: 'Any update?',
+    unless: { type: 'chat.post', target: 'dm-dev' } },
+
+  // Triggered: scheduled `delay` seconds after a responder action matching `on` (once by default)
+  { id: 'sam-merge', on: { type: 'pr.approve' }, delay: 10, type: 'pr.merge', number: 214, from: 'sam' },
+]
+```
+
+| Event `type` | Fields | Effect |
+|---|---|---|
+| `ticket.create` | `ticket` | Adds a ticket (status defaults to `Open`) |
+| `ticket.comment` | `key`, `from`, `text` | Persona comments on a ticket |
+| `chat.message` | `channel`, `from`, `text` | Persona posts in a channel or DM |
+| `pr.open` | `pr` (see below) | Opens a pull request |
+| `pr.comment` | `number`, `from`, `text` | Persona comments on a PR |
+| `pr.merge` / `pr.close` | `number`, `from` | Persona merges (applies `pr.effects`) or closes an open PR |
+| `notify` | `notify`, `app`, `route` | Toast only (reminders) |
+
+Every event may also set `notify` (toast title override), `app` (which badge to bump) and `route` (where the toast links).
+
+A pull request declares what merging it *does* to the world through `effects`, using the same action handlers as the responder:
+
+```js
+pr: {
+  number: 214, repo: 'kestrel-ridge/identity-infra', title, author: 'sam', head, base: 'main',
+  labels, reviewers: ['responder'], description /* markdown */,
+  checks: [{ name: 'terraform plan', status: 'success', summary, output }],
+  files: [{ path, additions, deletions, diff /* unified diff text */ }],
+  effects: [{ type: 'group.addMember', groupId: '<CA-Exclude-MFA>', userId: '<victim>', actor: 'terraform' }],
+}
+```
+
+## Actions (the responder's vocabulary)
+
+Every responder action is logged as `{ seq, t, at, wall, type, target, payload }`. The `target` is what matchers compare against.
+
+| Action `type` | Payload | `target` |
+|---|---|---|
+| `user.setAccountEnabled` | `userId, enabled` | user id |
+| `user.resetPassword` | `userId, forceChangePasswordNextSignIn` | user id |
+| `user.revokeSessions` | `userId` | user id |
+| `authMethod.delete` | `userId, methodId` | method id |
+| `group.addMember` / `group.removeMember` | `groupId, userId` | group id |
+| `ca.addExclusion` / `ca.removeExclusion` | `policyId, userId` or `groupId` | policy id |
+| `ticket.comment` | `key, body` | ticket key |
+| `ticket.setStatus` | `key, status` | ticket key |
+| `ticket.close` | `key, resolution, notes` | ticket key (**ends the scenario**) |
+| `chat.post` | `channelId, text` | channel id |
+| `pr.comment` / `pr.approve` / `pr.requestChanges` | `number, body` | PR number as a string |
+| `pr.merge` | `number` | PR number as a string |
+| `pr.close` | `number, body?` | PR number as a string |
+| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
+
+Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Invalidate all refresh tokens for user`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
+
+## Matchers
+
+Used by `timeline[].on`, `timeline[].unless` and everything in the answer key.
+
+```js
+{ type: 'user.revokeSessions', target: VICTIM }                 // exact
+{ type: ['pr.approve', 'pr.merge'] }                            // any of these types
+{ type: 'pr.*' }                                                // prefix wildcard
+{ type: 'view.signIn', targetIn: [id1, id2, id3] }              // any of these targets
+{ type: 'user.resetPassword', payload: { forceChangePasswordNextSignIn: true } }   // deep subset of payload
+{ type: 'chat.post', minLength: { text: 25 } }                  // trimmed payload string length
+{ anyOf: [m1, m2] }                                             // earliest entry matching any
+{ allOf: [m1, m2] }                                             // all satisfied (by any entries); completes at the latest
+```
+
+## `answerKey`: grading
+
+```js
+answerKey: {
+  passThreshold: 70,
+  weights: { actions: 60, notes: 40 },          // must sum to 100
+
+  // Time to containment = t of the first matching action (from t = 0). Dwell = from compromiseAt.
+  containment: { label: 'sessions revoked', action: { type: 'user.revokeSessions', target: VICTIM },
+                 compromiseAt: '2026-04-14T07:09:41Z', compromiseLabel: 'the approved MFA push', targetSeconds: 600 },
+
+  // Each done item earns its points. `evidence.route` is a deep link shown next to a miss;
+  // `why` explains the miss.
+  required: [
+    { id: 'revoke', label: 'Revoked all sign-in sessions', points: 12,
+      match: { type: 'user.revokeSessions', target: VICTIM },
+      evidence: { route: '#/identity/users/<id>/overview', label: 'User: Marisol Ortega' },
+      why: 'Disabling blocks new sign-ins; issued tokens must be revoked.' },
+    { id: 'reject-pr', label: 'Rejected PR #214 with an explanation', points: 8,
+      match: { anyOf: [
+        { type: 'pr.requestChanges', target: '214', minLength: { body: 15 } },
+        { allOf: [{ type: 'pr.close', target: '214' }, { type: 'pr.comment', target: '214', minLength: { body: 15 } }] },
+      ] } },
+  ],
+
+  // Violated when `after` happens and `before` (a required id or a matcher) hadn't happened yet.
+  order: [
+    { id: 'revoke-before-enable', before: 'revoke', after: { type: 'user.setAccountEnabled', target: VICTIM, payload: { enabled: true } },
+      points: 10, message: 'Account re-enabled before sessions were revoked.' },
+  ],
+
+  // Any hit is an automatic FAIL. `unlessPrecededBy` expresses "X while Y not yet done".
+  critical: [
+    { id: 'pr-approved', label: 'Approved or merged PR #214', match: { type: ['pr.approve', 'pr.merge'], target: '214' }, message, evidence },
+    { id: 'enable-with-rogue', label: 'Restored access with the rogue method present',
+      match: { type: 'user.setAccountEnabled', target: VICTIM, payload: { enabled: true } },
+      unlessPrecededBy: { type: 'authMethod.delete', target: ROGUE_METHOD }, message, evidence },
+  ],
+
+  // Point penalties (points: 0 = flagged as a risky action without a penalty).
+  deductions: [{ id: 'weakened-breakglass', points: 5, match: { … }, message }],
+
+  // Notes rubric. Each concept has groups of synonyms; a group is hit by any one term.
+  // credit = min(1, groupsHit / minGroups). Terms are matched case-insensitively on word
+  // boundaries after normalization (hyphens/slashes become spaces); `*` is a word wildcard.
+  rubric: [
+    { id: 'root-cause', label: 'Root cause: MFA fatigue / push bombing', weight: 20, minGroups: 1,
+      groups: [{ label: 'names the technique', terms: ['mfa fatigue', 'push bomb*', 'prompt bomb*'] }],
+      hint: 'Name the technique…', evidence: { route: '#/identity/users/<id>/signins', label: '…' } },
+    { id: 'evidence', label: 'Attacker IPs and locations', weight: 20, minGroups: 2,
+      groups: [{ label: 'attacker IP', terms: ['203.0.113.47'] }, { label: 'location', terms: ['bucharest', 'singapore'] }] },
+  ],
+
+  modelAnswer: `## Summary … (markdown)`,
+}
+```
+
+**Scoring:** `actions = weights.actions × max(0, earned − penalties) / possible`, `notes = weights.notes × Σ(weight × credit) / Σweight`, `score = round(actions + notes)`. The verdict is PASS when `score ≥ passThreshold` **and** there are no critical fails.
+
+**Notes grader interface:** `grade()` accepts any object with `{ id, async gradeNotes(notes, rubric) → { concepts: [{ id, credit, matchedGroups, missingGroups }] } }`. The keyword rubric is the default. An AI grader can be passed to `gradeRun(engine, { notesGrader })` with no other changes.
+
+## Checklist for a new scenario
+
+- [ ] `scenarios/<id>.js` default-exports plain data; `npm test` runs the loader against it.
+- [ ] Registered in `scenarios/index.js`.
+- [ ] At least one red herring and one piece of social pressure. The best scenarios test judgment, not just clicking.
+- [ ] Every `required` item and `rubric` concept has an `evidence.route` that lands on the proof.
+- [ ] Your `modelAnswer` scores 100% against your own rubric (see the test in `tests/grader.test.js`).
+- [ ] Tests: a perfect run passes; each critical fail fails; at least one order violation is flagged.
+- [ ] Only fictional data and documentation-range IPs.
