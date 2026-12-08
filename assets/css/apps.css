@@ -54,3 +54,20 @@
 .excl-list { gap: 6px; }
 .excl-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 @media (max-width: 1000px) { .ca-grid { grid-template-columns: 1fr; } .idc { grid-template-columns: 1fr; } .idc-nav { position: static; flex-direction: row; flex-wrap: wrap; } .idc-tenant { display: none; } }
+
+/* ===================== Tickets ===================== */
+.app-tickets .page-head h1::before { content: ""; display: inline-block; width: 4px; height: 18px; background: var(--tickets); border-radius: 2px; margin-right: 10px; vertical-align: -2px; }
+.app-tickets .tab[aria-selected="true"] { border-bottom-color: var(--tickets); }
+.ticket-summary { font-weight: 550; }
+.ticket-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.ticket-desc { line-height: 1.6; }
+.activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.activity-item { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.activity-meta { display: flex; gap: 8px; align-items: baseline; margin-bottom: 2px; }
+.close-card { border-color: #c7d2fe; background: #f5f7ff; }
+.close-card .btn-primary { background: var(--tickets); border-color: var(--tickets); width: 100%; }
+.close-card .btn-primary:hover { background: #3730a3; }
+.closure { border-color: #a9dcb8; background: var(--ok-soft); }
+.close-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 14px; align-items: start; }
+.notes-area { min-height: 280px; font-size: 13.5px; }
+@media (max-width: 1000px) { .ticket-layout, .close-grid { grid-template-columns: 1fr; } }

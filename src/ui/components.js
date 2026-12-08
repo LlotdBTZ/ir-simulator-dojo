@@ -67,7 +67,7 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirm', danger
 
 // ---------- Toasts ----------
 const APP_COLORS = { identity: 'var(--identity)', tickets: 'var(--tickets)', chat: 'var(--chat)', review: 'var(--review)', system: 'var(--accent-2)' };
-export function toast({ title, body = '', app = 'system', onClick, timeout = 6000 }) {
+export function toast({ title, body = '', app = 'system', onClick, timeout = 5000 }) {
   const host = document.getElementById('toasts');
   if (!host) return;
   const el = h('button', {
@@ -75,10 +75,10 @@ export function toast({ title, body = '', app = 'system', onClick, timeout = 600
     onclick: () => { el.remove(); onClick?.(); },
   },
   h('span', { class: 'toast-app', style: { background: APP_COLORS[app] ?? APP_COLORS.system } }),
-  h('span', null, h('strong', null, title), body ? h('span', null, body.length > 110 ? `${body.slice(0, 110)}…` : body) : null),
+  h('span', null, h('strong', null, title), body ? h('span', null, body.length > 90 ? `${body.slice(0, 90)}…` : body) : null),
   h('span', { class: 'toast-x', 'aria-hidden': 'true' }, '×'));
   host.append(el);
-  while (host.children.length > 4) host.firstChild.remove();
+  while (host.children.length > 3) host.firstChild.remove();
   setTimeout(() => el.remove(), timeout);
 }
 
