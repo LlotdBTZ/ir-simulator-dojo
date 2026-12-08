@@ -8,7 +8,7 @@ const RANGES = { '24h': 86400e3, '7d': 7 * 86400e3, all: Infinity };
 export function renderSignIns(el, ctx, rest) {
   const selectedId = rest[0];
   const all = ctx.select.signIns();
-  const st = ctx.state('idc.signins', { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d' });
+  const st = ctx.state('idc.signins', { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all' });
   const now = Date.parse(ctx.now());
   const apps = [...new Set(all.map((s) => s.appDisplayName))].sort();
 
@@ -19,6 +19,7 @@ export function renderSignIns(el, ctx, rest) {
     if (st.ip && !s.ipAddress.includes(st.ip.trim())) return false;
     if (st.location && !fmtLocation(s.location).toLowerCase().includes(st.location.toLowerCase())) return false;
     if (st.app !== 'all' && s.appDisplayName !== st.app) return false;
+    if (st.kind !== 'all' && (st.kind === 'interactive') !== (s.isInteractive !== false)) return false;
     return true;
   });
 
@@ -42,9 +43,10 @@ export function renderSignIns(el, ctx, rest) {
       text('ip', 'IP address', 'e.g. 203.0.113.'),
       text('location', 'Location', 'City or country'),
       select('app', 'Application', [['all', 'All'], ...apps.map((a) => [a, a])]),
+      select('kind', 'Sign-in type', [['all', 'All'], ['interactive', 'Interactive'], ['noninteractive', 'Non-interactive']]),
       h('div', { class: 'filters-foot' },
         h('span', { class: 'muted small' }, `${rows.length} of ${all.length} sign-ins`),
-        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { Object.assign(st, { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d' }); ctx.rerender(); } }, 'Reset filters'))),
+        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { Object.assign(st, { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all' }); ctx.rerender(); } }, 'Reset filters'))),
     h('div', { class: ['split', selected && 'split-open'] },
       h('div', { class: 'card split-main', dataset: { scroll: 'si-table' } }, signInTable(ctx, rows, selectedId, (s) => `#/identity/signins/${s.id}`)),
       selected ? signInDetail(ctx, selected, '#/identity/signins') : null));

@@ -13,6 +13,11 @@ const ACTION_LABELS = {
   'group.removeMember': () => 'Removed group member',
   'ca.addExclusion': () => 'Added CA exclusion',
   'ca.removeExclusion': () => 'Removed CA exclusion',
+  'servicePrincipal.setAccountEnabled': (p) => (p.enabled ? 'Enabled application' : 'Disabled application'),
+  'servicePrincipal.delete': () => 'Deleted application',
+  'servicePrincipal.grantAdminConsent': () => 'Granted admin consent',
+  'oauth2Grant.delete': () => 'Revoked permission grant',
+  'tenant.setUserConsent': (p) => `Set user consent: ${{ all: 'allow all apps', verifiedLow: 'verified publishers, low impact', none: 'not allowed' }[p.policy] ?? p.policy}`,
   'ticket.comment': () => 'Commented on ticket',
   'ticket.setStatus': (p) => `Set ticket status: ${p.status}`,
   'ticket.close': () => 'Closed ticket',
@@ -31,6 +36,9 @@ const ACTION_LABELS = {
   'view.pr': () => 'Opened PR',
   'view.prFiles': () => 'Reviewed PR diff',
   'view.ticket': () => 'Opened ticket',
+  'view.servicePrincipal': () => 'Viewed application',
+  'view.appPermissions': () => 'Reviewed application permissions',
+  'view.consentSettings': () => 'Viewed consent settings',
   'view.channel': () => 'Opened chat channel',
 };
 
@@ -59,6 +67,21 @@ export function describeTarget(entry, engine) {
       const a = s.audit(entry.target);
       return a ? `${a.activityDisplayName} (${fmtShort(a.activityDateTime, engine.clock.tz)})` : entry.target;
     }
+    case 'servicePrincipal.setAccountEnabled':
+    case 'servicePrincipal.delete':
+    case 'servicePrincipal.grantAdminConsent':
+    case 'view.servicePrincipal':
+    case 'view.appPermissions':
+      return spName(engine, p.servicePrincipalId ?? entry.target);
+    case 'oauth2Grant.delete': {
+      const g = engine.scenario.seed.oauth2PermissionGrants?.find((x) => x.id === entry.target);
+      const principal = g?.principalId ?? p.principalId;
+      const client = g?.clientId ?? p.clientId;
+      return `${spName(engine, client)} for ${principal ? s.nameOf(principal) : 'all users'}`;
+    }
+    case 'tenant.setUserConsent':
+    case 'view.consentSettings':
+      return 'Tenant user consent settings';
     case 'view.caPolicy':
       return s.policy(entry.target)?.displayName ?? entry.target;
     case 'chat.post':
@@ -77,6 +100,9 @@ export function describeTarget(entry, engine) {
     default:
       return s.nameOf(entry.target ?? '') || '—';
   }
+}
+function spName(engine, id) {
+  return engine.select.servicePrincipal(id)?.displayName ?? engine.scenario.seed.servicePrincipals?.find((x) => x.id === id)?.displayName ?? id;
 }
 const truncate = (t = '', n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 

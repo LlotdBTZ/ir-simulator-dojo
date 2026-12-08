@@ -606,6 +606,19 @@ export default {
     users,
     groups,
     conditionalAccessPolicies: policies,
+    servicePrincipals: [
+      {
+        id: gid('sp:erp'), appId: APP.erp.appId, displayName: 'Kestrel Finance ERP', publisherName: 'Kestrel Ridge Logistics',
+        verifiedPublisher: null, appOwnerOrganizationId: gid('tenant:kestrel'), servicePrincipalType: 'Application', signInAudience: 'AzureADMyOrg',
+        homepage: 'https://erp.kestrelridge.example/', replyUrls: ['https://erp.kestrelridge.example/signin-oidc'], appRoleAssignmentRequired: true, tags: [],
+      },
+      {
+        id: gid('sp:freightline'), appId: gid('app:freightline'), displayName: 'Freightline Partner Portal', publisherName: 'Freightline Systems',
+        verifiedPublisher: { displayName: 'Freightline Systems', verifiedPublisherId: '4417305', addedDateTime: '2024-03-11T00:00:00Z' },
+        appOwnerOrganizationId: gid('tenant:freightline'), servicePrincipalType: 'Application', signInAudience: 'AzureADMultipleOrgs',
+        homepage: 'https://portal.freightline.example/', replyUrls: ['https://portal.freightline.example/auth/callback'], appRoleAssignmentRequired: true, tags: [],
+      },
+    ],
     signIns,
     directoryAudits,
     tickets: existingTickets,

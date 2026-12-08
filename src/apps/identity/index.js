@@ -7,11 +7,15 @@ import { renderGroups } from './groups.js';
 import { renderPolicies } from './caPolicies.js';
 import { renderSignIns } from './signIns.js';
 import { renderAudit } from './audit.js';
+import { renderEnterpriseApps } from './enterpriseApps.js';
+import { renderConsentSettings } from './consentSettings.js';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
   { id: 'users', label: 'Users' },
   { id: 'groups', label: 'Groups' },
+  { id: 'apps', label: 'Enterprise applications' },
+  { id: 'consent', label: 'Consent and permissions' },
   { id: 'ca', label: 'Conditional Access' },
   { id: 'signins', label: 'Sign-in logs' },
   { id: 'audit', label: 'Audit logs' },
@@ -38,6 +42,10 @@ export default {
         return rest[0] ? renderUserDetail(content, ctx, rest) : renderUsers(content, ctx);
       case 'groups':
         return renderGroups(content, ctx, rest);
+      case 'apps':
+        return renderEnterpriseApps(content, ctx, rest);
+      case 'consent':
+        return renderConsentSettings(content, ctx);
       case 'ca':
         return renderPolicies(content, ctx, rest);
       case 'signins':
