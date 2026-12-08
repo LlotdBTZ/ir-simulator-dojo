@@ -1,6 +1,6 @@
 # Scenario authoring guide
 
-A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js`, `scenarios/oauth-consent-phishing.js` and `scenarios/token-theft.js` are the reference implementations.
+A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js`, `scenarios/oauth-consent-phishing.js`, `scenarios/token-theft.js` and `scenarios/privilege-escalation.js` are the reference implementations. Shared data helpers live in `scenarios/lib/` (for example `directory-roles.js`, which provides standard role definitions and builders for role assignments and PIM eligibilities).
 
 Adding a scenario never requires engine changes. The engine provides a fixed vocabulary of **actions** (what the responder can do), **events** (what the world does to the responder), and **matchers** (how the timeline and grader recognize actions). A scenario composes those.
 
@@ -134,6 +134,12 @@ seed: {
   devices: [{ id, deviceId, displayName, operatingSystem, operatingSystemVersion, trustType, accountEnabled, isCompliant, isManaged,
               registrationDateTime, approximateLastSignInDateTime, registeredOwners: ['<user id>'] }],
 
+  // Directory roles: definitions (unifiedRoleDefinition), active assignments (standing 'Assigned' or
+  // PIM 'Activated' with an end time) and PIM eligibilities. scenarios/lib/directory-roles.js has builders.
+  roleDefinitions: [{ id, displayName, description, isBuiltIn: true, isPrivileged: true }],
+  roleAssignments: [{ id, principalId: '<user id>', roleDefinitionId, directoryScopeId: '/', assignmentType: 'Assigned' | 'Activated', startDateTime, endDateTime: null }],
+  roleEligibilities: [{ id, principalId, roleDefinitionId, directoryScopeId: '/', startDateTime, endDateTime: null }],
+
   authorizationPolicy: { id: 'authorizationPolicy', displayName: 'Authorization Policy',
     defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] } },
 }
@@ -204,6 +210,9 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `riskyUser.dismiss` | `userId` (also dismisses the user's open detections) | user id |
 | `device.setAccountEnabled` | `deviceObjectId, enabled` | device object id |
 | `device.delete` | `deviceObjectId` | device object id |
+| `role.removeAssignment` | `assignmentId` | role assignment id |
+| `role.removeEligibility` | `eligibilityId` | role eligibility id |
+| `ca.setState` | `policyId, state: 'enabled' \| 'disabled' \| 'enabledForReportingButNotEnforced'` | policy id |
 | `user.resetPassword` | `userId, forceChangePasswordNextSignIn` | user id |
 | `user.revokeSessions` | `userId` | user id |
 | `authMethod.delete` | `userId, methodId` | method id |
@@ -218,7 +227,7 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `pr.comment` / `pr.approve` / `pr.requestChanges` | `number, body` | PR number as a string |
 | `pr.merge` | `number` | PR number as a string |
 | `pr.close` | `number, body?` | PR number as a string |
-| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
+| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.role`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
 
 Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Invalidate all refresh tokens for user`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
 
@@ -282,7 +291,7 @@ answerKey: {
 
   // Planted errors. The responder catches one by flagging ANY of its targets with "⚑ Flag".
   // Targets are "kind:id" keys; kinds: signIn, audit, user, authMethod, group, caPolicy,
-  // servicePrincipal, grant, device, riskDetection, consentSettings (id 'authorizationPolicy'),
+  // servicePrincipal, grant, device, riskDetection, consentSettings (id 'authorizationPolicy'), roleAssignment, roleEligibility,
   // pr (the PR number), chat (message id = timeline event id), ticketComment (comment id = event id).
   // Points must sum to weights.findings; the loader checks every target exists.
   findings: [

@@ -16,6 +16,8 @@
 | ![Findings page with eight flagged errors and reasons](docs/screenshots/findings.png) | ![Pull request excluding the victim from MFA](docs/screenshots/code-review.png) |
 | **Enterprise app permissions** (scenario 2) | **Risk detection** (scenario 3) |
 | ![Delegated permission grants for a malicious app](docs/screenshots/enterprise-app.png) | ![Anomalous token risk detection linked to its sign-in](docs/screenshots/risk-detection.png) |
+| **Privileged roles** (scenario 4) | **The escalation in the audit log** (scenario 4) |
+| ![Privileged Role Administrator: a PIM activation and a standing eligibility with no end date](docs/screenshots/roles.png) | ![Audit entry: Global Administrator assigned to the backdoor account](docs/screenshots/audit-escalation.png) |
 | **Team chat under pressure** | **Close the ticket** |
 | ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
 | **Results: PASS** | **Results: FAIL on a critical** |
@@ -66,6 +68,7 @@ The end-to-end playtest serves this checkout on a random local port and plays ev
 | 1 | **MFA fatigue → compromised account.** A finance user is push-bombed overnight, approves one prompt, and the attacker registers their own authenticator, signs in from a second country and accesses mail and SharePoint. Manager pressure, an "add her to the exclusion group" suggestion, and a PR that does exactly that. | ✅ Playable |
 | 2 | **OAuth consent phishing.** A sales rep approves a "document viewer" app from a partner-themed lure. The unverified multi-tenant app reads and sends mail as its victims, spreads the lure internally, and two more users consent without reporting it. Sales insists it's a partner tool, a PR asks for tenant-wide admin consent, and a second PR proposes the real fix. | ✅ Playable |
 | 3 | **Token theft / impossible travel.** Two atypical-travel alerts. One is a finance controller on a business trip using the corporate VPN. The other is an HR partner whose session was stolen through an adversary-in-the-middle proxy and replayed without an MFA prompt, then used to register a device. Pressure to bulk-dismiss, and a PR that would trust the attacker's own IP range. | ✅ Playable |
+| 4 | **Privilege escalation.** A helpdesk analyst's account activates a forgotten PIM eligibility over lunch, creates a backdoor Global Administrator disguised as a sync account, exempts it from MFA and switches off the admin device policy. Take the tenant back in the right order without breaking break-glass, directory sync or legitimate admins. | ✅ Playable |
 
 ## Architecture
 
@@ -110,7 +113,7 @@ flowchart LR
 - **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target.
 - **Apps** (`src/apps`): Identity console, Tickets, Chat and Code review. They are original, generic UIs and never touch state directly.
 - **Grader** (`src/grader`): pure, deterministic functions over the action log, combined into one structured result object. Rule checks score the response actions; the findings module scores the planted errors you flagged (`finding.flag` actions), with penalties for false positives and decoys. No network, no AI.
-- **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, authentication method `@odata.type`s, `servicePrincipal.verifiedPublisher`, `oAuth2PermissionGrant.consentType`/`scope`, `authorizationPolicy` permission grant policies, `riskDetection.riskEventType`/`detectionTimingType`, `riskyUser.riskState` and `device.trustType`), so what you practice carries over to real tooling.
+- **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, authentication method `@odata.type`s, `servicePrincipal.verifiedPublisher`, `oAuth2PermissionGrant.consentType`/`scope`, `authorizationPolicy` permission grant policies, `riskDetection.riskEventType`/`detectionTimingType`, `riskyUser.riskState`, `device.trustType`, and role assignments and PIM eligibilities shaped like `unifiedRoleAssignment` and `unifiedRoleEligibilitySchedule`), so what you practice carries over to real tooling.
 
 ```
 index.html            app shell
@@ -142,6 +145,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 1: MFA fatigue → compromised account
 - [x] Scenario 2: OAuth consent phishing (enterprise apps, delegated permission grants, user consent settings)
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
+- [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
 - [ ] AI teammates: dynamic chat replies behind the scripted-chat interface
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [ ] Recorded demo GIF, keyboard shortcuts, saved progress
