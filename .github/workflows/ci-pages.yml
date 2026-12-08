@@ -46,18 +46,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  deploy:
+  # Build and deploy are separate jobs (as in GitHub's Pages starter workflows): the deploy job
+  # looks the artifact up after the upload job has finished, and re-running a failed deploy
+  # doesn't upload a second "github-pages" artifact to the same run.
+  build-pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [test, e2e]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Pages deployed from Actions artifacts never runs Jekyll, so no .nojekyll is needed.
@@ -69,5 +64,17 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
+
+  deploy:
+    needs: build-pages
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
