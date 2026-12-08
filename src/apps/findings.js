@@ -7,7 +7,7 @@ import { REASON_MAX } from '../engine/actions.js';
 const KIND_LABELS = {
   signIn: 'Sign-in', audit: 'Audit entry', user: 'User', authMethod: 'Authentication method', group: 'Group', caPolicy: 'CA policy',
   servicePrincipal: 'Enterprise app', grant: 'Permission grant', device: 'Device', riskDetection: 'Risk detection',
-  consentSettings: 'Consent settings', pr: 'Pull request', chat: 'Chat message', ticketComment: 'Ticket comment',
+  consentSettings: 'Consent settings', roleAssignment: 'Role assignment', roleEligibility: 'PIM eligibility', pr: 'Pull request', chat: 'Chat message', ticketComment: 'Ticket comment',
 };
 
 /** Where a flagged item lives in the tools. */
@@ -31,6 +31,14 @@ export function routeForFlag(ctx, f) {
     case 'device': return `#/identity/devices/${f.id}`;
     case 'riskDetection': return `#/identity/detections/${f.id}`;
     case 'consentSettings': return '#/identity/consent';
+    case 'roleAssignment': {
+      const a = s.roleAssignments().find((x) => x.id === f.id);
+      return a ? `#/identity/roles/${a.roleDefinitionId}` : '#/identity/roles';
+    }
+    case 'roleEligibility': {
+      const e = s.roleEligibilities().find((x) => x.id === f.id);
+      return e ? `#/identity/roles/${e.roleDefinitionId}` : '#/identity/roles';
+    }
     case 'pr': return `#/review/${f.id}`;
     case 'chat': return `#/chat/${s.allMessages().find((m) => m.id === f.id)?.channelId ?? ''}`;
     case 'ticketComment': {

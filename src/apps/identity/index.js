@@ -11,11 +11,13 @@ import { renderEnterpriseApps } from './enterpriseApps.js';
 import { renderConsentSettings } from './consentSettings.js';
 import { renderRiskyUsers, renderDetections } from './protection.js';
 import { renderDevices } from './devices.js';
+import { renderRoles } from './roles.js';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
   { id: 'users', label: 'Users' },
   { id: 'groups', label: 'Groups' },
+  { id: 'roles', label: 'Roles and administrators' },
   { id: 'devices', label: 'Devices' },
   { id: 'apps', label: 'Enterprise applications' },
   { id: 'consent', label: 'Consent and permissions' },
@@ -47,6 +49,8 @@ export default {
         return rest[0] ? renderUserDetail(content, ctx, rest) : renderUsers(content, ctx);
       case 'groups':
         return renderGroups(content, ctx, rest);
+      case 'roles':
+        return renderRoles(content, ctx, rest);
       case 'devices':
         return renderDevices(content, ctx, rest);
       case 'risky':

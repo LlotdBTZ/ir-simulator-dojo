@@ -10,6 +10,8 @@
 
 // ---------------------------------------------------------------------------------------------
 // Deterministic GUID-like ids so every load produces identical data (stable tests, stable links)
+import { baselineRoles } from './lib/directory-roles.js';
+
 function gid(label) {
   let out = '';
   for (let round = 0; out.length < 32; round++) {
@@ -606,6 +608,7 @@ export default {
     users,
     groups,
     conditionalAccessPolicies: policies,
+    ...baselineRoles({ breakGlass: U.bg, responder: U.you, sam: U.sr, jordan: U.jl }),
     riskyUsers: [
       { id: U.mo, userPrincipalName: upn('marisol.ortega'), userDisplayName: 'Marisol Ortega', riskLevel: 'high', riskState: 'atRisk', riskDetail: 'none', riskLastUpdatedDateTime: '2026-04-14T07:31:40Z' },
     ],

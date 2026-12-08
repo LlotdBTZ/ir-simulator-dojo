@@ -49,6 +49,10 @@ const ACTION_LABELS = {
   'view.riskyUser': () => 'Viewed risky user',
   'view.riskDetection': () => 'Viewed risk detection',
   'view.device': () => 'Viewed device',
+  'view.role': () => 'Viewed role',
+  'role.removeAssignment': () => 'Removed role assignment',
+  'role.removeEligibility': () => 'Removed PIM eligibility',
+  'ca.setState': (p) => `Set CA policy state: ${{ enabled: 'On', disabled: 'Off', enabledForReportingButNotEnforced: 'Report-only' }[p.state] ?? p.state}`,
   'view.channel': () => 'Opened chat channel',
 };
 
@@ -89,6 +93,16 @@ export function describeTarget(entry, engine) {
       const client = g?.clientId ?? p.clientId;
       return `${spName(engine, client)} for ${principal ? s.nameOf(principal) : 'all users'}`;
     }
+    case 'role.removeAssignment':
+    case 'role.removeEligibility': {
+      const seedList = entry.type === 'role.removeAssignment' ? engine.scenario.seed.roleAssignments : engine.scenario.seed.roleEligibilities;
+      const a = seedList?.find((x) => x.id === entry.target);
+      return a ? `${s.role(a.roleDefinitionId)?.displayName ?? a.roleDefinitionId} for ${s.nameOf(a.principalId)}` : entry.target;
+    }
+    case 'view.role':
+      return s.role(entry.target)?.displayName ?? entry.target;
+    case 'ca.setState':
+      return s.policy(entry.target)?.displayName ?? entry.target;
     case 'device.setAccountEnabled':
     case 'device.delete':
     case 'view.device':

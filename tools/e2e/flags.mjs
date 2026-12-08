@@ -35,6 +35,8 @@ export async function flagAllPlanted(b, { inlineReasons = false } = {}) {
         case 'chat': return s.allMessages().some((m) => m.id === id);
         case 'ticketComment': return s.tickets().some((t) => t.comments.some((c) => c.id === id));
         case 'authMethod': return s.users().some((u) => u.authenticationMethods.some((m) => m.id === id));
+        case 'roleAssignment': return s.roleAssignments().some((a) => a.id === id);
+        case 'roleEligibility': return s.roleEligibilities().some((e) => e.id === id);
         default: return true;
       }
     };

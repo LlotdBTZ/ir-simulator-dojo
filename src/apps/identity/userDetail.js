@@ -3,6 +3,7 @@ import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button,
 import { fmtDateTime, methodLabel, methodDetail, methodType } from '../../ui/format.js';
 import { signInTable, signInDetail, riskBadge } from './signIns.js';
 import { deviceTable } from './devices.js';
+import { userRoles } from './roles.js';
 import { riskStateBadge } from './protection.js';
 import { colorFor } from './users.js';
 
@@ -100,6 +101,8 @@ export function renderUserDetail(el, ctx, rest) {
         rows: u.authenticationMethods,
         empty: 'No methods registered.',
       }));
+  } else if (tab === 'roles') {
+    body = userRoles(ctx, u.id);
   } else if (tab === 'devices') {
     body = h('div', { class: 'card' }, deviceTable(ctx, devices, { showOwner: false }));
   } else if (tab === 'groups') {
@@ -162,6 +165,7 @@ export function renderUserDetail(el, ctx, rest) {
       { id: 'groups', label: 'Groups', href: `${base}/groups`, count: groups.length },
       { id: 'signins', label: 'Sign-in logs', href: `${base}/signins`, count: signIns.length },
       { id: 'devices', label: 'Devices', href: `${base}/devices`, count: devices.length },
+      { id: 'roles', label: 'Roles', href: `${base}/roles`, count: ctx.select.assignmentsForPrincipal(u.id).length + ctx.select.eligibilitiesForPrincipal(u.id).length },
     ], tab),
     body);
 }

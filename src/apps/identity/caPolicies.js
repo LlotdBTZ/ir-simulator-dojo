@@ -6,6 +6,25 @@ const stateBadge = (s) => badge(CA_STATE_LABELS[s] ?? s, s === 'enabled' ? 'ok' 
 const CONTROL_LABELS = { mfa: 'Require multifactor authentication', block: 'Block access', compliantDevice: 'Require device to be marked as compliant', domainJoinedDevice: 'Require hybrid joined device' };
 const CLIENT_LABELS = { all: 'All client apps', browser: 'Browser', mobileAppsAndDesktopClients: 'Mobile apps and desktop clients', exchangeActiveSync: 'Exchange ActiveSync clients', other: 'Other (legacy) clients' };
 
+/** Change the policy state (On / Off / Report-only); confirmed and logged. */
+function stateControl(ctx, p) {
+  const sel = h('select', { class: 'select', style: { width: 'auto' }, disabled: ctx.readOnly, 'aria-label': 'Policy state', dataset: { test: 'ca-state' } },
+    Object.entries(CA_STATE_LABELS).map(([v, l]) => h('option', { value: v, selected: p.state === v }, l)));
+  const apply = button('Apply', {
+    size: 'sm', disabled: ctx.readOnly, test: 'ca-state-apply',
+    onClick: async () => {
+      if (sel.value === p.state) return;
+      const ok = await confirmDialog({
+        title: `Set "${p.displayName}" to ${CA_STATE_LABELS[sel.value]}?`,
+        message: sel.value === 'enabled' ? 'The policy is enforced on every matching sign-in immediately.' : 'The policy stops being enforced immediately. The change is logged.',
+        confirmLabel: 'Apply', danger: sel.value !== 'enabled', test: 'confirm-ca-state',
+      });
+      if (ok) ctx.act('ca.setState', { policyId: p.id, state: sel.value }, `Policy set to ${CA_STATE_LABELS[sel.value]}`);
+    },
+  });
+  return h('span', { class: 'row', style: { gap: '6px' } }, sel, apply);
+}
+
 export function renderPolicies(el, ctx, rest) {
   const [policyId] = rest;
   if (policyId) return renderPolicy(el, ctx, policyId);
@@ -88,7 +107,7 @@ function renderPolicy(el, ctx, policyId) {
       h('section', { class: 'card card-pad' },
         h('h3', null, 'Overview'),
         kv([
-          ['State', stateBadge(p.state)],
+          ['State', h('div', { class: 'row', style: { gap: '8px' } }, stateBadge(p.state), stateControl(ctx, p))],
           ['Policy ID', h('span', { class: 'mono' }, p.id)],
           ['Created', fmtDateTime(p.createdDateTime, ctx.tz)],
           ['Modified', fmtDateTime(p.modifiedDateTime, ctx.tz)],

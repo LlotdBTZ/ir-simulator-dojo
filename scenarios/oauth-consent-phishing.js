@@ -7,6 +7,8 @@
 //
 // The default export must be plain data. Helper code below only builds it. See docs/SCENARIO_AUTHORING.md.
 
+import { baselineRoles } from './lib/directory-roles.js';
+
 function gid(label) {
   let out = '';
   for (let round = 0; out.length < 32; round++) {
@@ -459,6 +461,7 @@ export default {
     users,
     groups,
     conditionalAccessPolicies: policies,
+    ...baselineRoles({ breakGlass: U.bg, responder: U.you, sam: U.sr, jordan: U.jl }),
     servicePrincipals,
     oauth2PermissionGrants,
     // No risk detections: the consent abuse looked "clean" to Identity Protection (see the model answer).
