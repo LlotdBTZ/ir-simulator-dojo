@@ -18,8 +18,9 @@ import { startServer } from '../serve.mjs';
 import mfaFatigue from './scenarios/mfa-fatigue.mjs';
 import oauthConsentPhishing from './scenarios/oauth-consent-phishing.mjs';
 import tokenTheft from './scenarios/token-theft.mjs';
+import privilegeEscalation from './scenarios/privilege-escalation.mjs';
 
-const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft];
+const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation];
 
 const { values: opts } = parseArgs({
   options: {
