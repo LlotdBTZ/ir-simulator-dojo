@@ -16,8 +16,10 @@
 | ![Findings page with eight flagged errors and reasons](docs/screenshots/findings.png) | ![Pull request excluding the victim from MFA](docs/screenshots/code-review.png) |
 | **Enterprise app permissions** (scenario 2) | **Risk detection** (scenario 3) |
 | ![Delegated permission grants for a malicious app](docs/screenshots/enterprise-app.png) | ![Anomalous token risk detection linked to its sign-in](docs/screenshots/risk-detection.png) |
-| **Team chat under pressure** | **Results** |
-| ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![PASS with 100, 8 of 8 errors caught](docs/screenshots/results-pass.png) |
+| **Team chat under pressure** | **Close the ticket** |
+| ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
+| **Results: PASS** | **Results: FAIL on a critical** |
+| ![PASS with 100, 8 of 8 errors caught](docs/screenshots/results-pass.png) | ![FAIL despite a score of 87: approving PR #214 is a critical failure, and a decoy was flagged](docs/screenshots/results-fail.png) |
 
 **Debrief:** every planted error, whether you caught it, your reason, and the points, next to the response actions you took.
 
