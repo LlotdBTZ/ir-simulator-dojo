@@ -3,6 +3,8 @@ import { h, mount } from '../ui/dom.js';
 import { table, pageHead, button } from '../ui/components.js';
 import { fmtShort } from '../ui/format.js';
 
+const REASON_MAX = 160;
+
 const KIND_LABELS = {
   signIn: 'Sign-in', audit: 'Audit entry', user: 'User', authMethod: 'Authentication method', group: 'Group', caPolicy: 'CA policy',
   servicePrincipal: 'Enterprise app', grant: 'Permission grant', device: 'Device', riskDetection: 'Risk detection',
@@ -40,6 +42,25 @@ export function routeForFlag(ctx, f) {
   }
 }
 
+/** One-line reason for a flag. Saved (as a logged action) on Enter or when the field loses focus. */
+function reasonInput(ctx, f) {
+  const drafts = ctx.state('findings.reasons', {});
+  const save = (el) => {
+    const value = el.value.trim();
+    delete drafts[f.key];
+    if (value !== (f.reason ?? '')) ctx.act('finding.note', { kind: f.kind, id: f.id, reason: value }, value ? 'Reason saved' : 'Reason cleared');
+  };
+  return h('input', {
+    class: 'input reason-input', type: 'text', maxlength: String(REASON_MAX), disabled: ctx.readOnly,
+    placeholder: 'e.g. 15 denied pushes from one foreign IP = MFA fatigue',
+    value: drafts[f.key] ?? f.reason ?? '', 'aria-label': `Reason for: ${f.label}`,
+    dataset: { key: `reason-${f.key}`, test: `reason-${f.key}` },
+    oninput: (e) => { drafts[f.key] = e.target.value; },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); save(e.target); } },
+    onblur: (e) => { if (drafts[f.key] !== undefined) save(e.target); },
+  });
+}
+
 export default {
   id: 'findings',
   label: 'Findings',
@@ -54,11 +75,14 @@ export default {
         h('span', { class: 'big', dataset: { test: 'findings-count' } }, `${flags.length}`),
         h('div', null,
           h('strong', null, `flagged · this scenario has ${total} planted errors to find`),
-          h('div', { class: 'muted small' }, 'Flag a piece of evidence with "⚑ Flag" wherever you find it: sign-ins, audit entries, users, methods, apps, grants, devices, detections, policies, PRs, chat messages and ticket comments. Flagging something harmless is a false positive and costs points.'))),
+          h('div', { class: 'muted small' }, 'Flag a piece of evidence with "⚑ Flag" wherever you find it: sign-ins, audit entries, users, methods, apps, grants, devices, detections, policies, PRs, chat messages and ticket comments. Add a one-line reason for each flag: it isn\'t scored, but it is shown in your debrief next to the error it caught. Flagging something harmless is a false positive and costs points.'))),
       h('div', { class: 'card' },
         table({
           columns: [
-            { label: 'Finding', render: (f) => h('a', { href: routeForFlag(ctx, f) }, f.label) },
+            {
+              label: 'Finding, and why it is an error (one line, optional)',
+              render: (f) => h('div', { class: 'finding-cell' }, h('a', { href: routeForFlag(ctx, f) }, f.label), reasonInput(ctx, f)),
+            },
             { label: 'Type', render: (f) => KIND_LABELS[f.kind] ?? f.kind },
             { label: 'Flagged', class: 'nowrap', render: (f) => fmtShort(f.flaggedAt, ctx.tz) },
             {

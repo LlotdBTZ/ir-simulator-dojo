@@ -209,6 +209,8 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `authMethod.delete` | `userId, methodId` | method id |
 | `group.addMember` / `group.removeMember` | `groupId, userId` | group id |
 | `ca.addExclusion` / `ca.removeExclusion` | `policyId, userId` or `groupId` | policy id |
+| `finding.flag` / `finding.unflag` | `kind, id, label` | `kind:id` (matched against `answerKey.findings[].targets` and `decoys`) |
+| `finding.note` | `kind, id, reason` (one line, max 160 chars; not scored) | `kind:id` |
 | `ticket.comment` | `key, body` | ticket key |
 | `ticket.setStatus` | `key, status` | ticket key |
 | `ticket.close` | `key, resolution, notes` | ticket key (**ends the scenario**) |
@@ -297,6 +299,8 @@ answerKey: {
     { id: 'lena-registration', targets: ['audit:<id>'], points: 3, message: 'Lena registered her own new phone: routine.' },
   ],
   falsePositivePoints: 1,
+  // Players can attach a one-line reason to any flag (finding.note action). Reasons are shown in the
+  // debrief next to the error they caught, but are never scored.
 
   modelAnswer: `## Summary … (markdown)`,
 }

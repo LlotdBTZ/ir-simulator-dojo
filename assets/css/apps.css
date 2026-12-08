@@ -181,3 +181,6 @@ table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); f
 .findings-intro { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; }
 .findings-intro .big { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .rail .count-neutral { background: #f59e0b; }
+.finding-cell { display: grid; gap: 6px; min-width: 420px; }
+.reason-input { width: 100%; font-size: 13px; }
+.reason-line { font-size: 12.5px; margin-top: 2px; font-style: italic; }

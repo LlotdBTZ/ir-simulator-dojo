@@ -24,6 +24,7 @@ const ACTION_LABELS = {
   'device.delete': () => 'Deleted device',
   'finding.flag': () => 'Flagged finding',
   'finding.unflag': () => 'Removed flag',
+  'finding.note': (p) => (p.reason ? 'Gave reason' : 'Cleared reason'),
   'ticket.comment': () => 'Commented on ticket',
   'ticket.setStatus': (p) => `Set ticket status: ${p.status}`,
   'ticket.close': () => 'Closed ticket',
@@ -98,7 +99,9 @@ export function describeTarget(entry, engine) {
     }
     case 'finding.flag':
     case 'finding.unflag':
-      return p.label ?? entry.target;
+      return p.label ?? flagLabel(engine, entry.target);
+    case 'finding.note':
+      return `${flagLabel(engine, entry.target)}${p.reason ? `: "${truncate(p.reason, 90)}"` : ' (cleared)'}`;
     case 'tenant.setUserConsent':
     case 'view.consentSettings':
       return 'Tenant user consent settings';
@@ -124,6 +127,11 @@ export function describeTarget(entry, engine) {
 function spName(engine, id) {
   return engine.select.servicePrincipal(id)?.displayName ?? engine.scenario.seed.servicePrincipals?.find((x) => x.id === id)?.displayName ?? id;
 }
+/** The label a flag was given when it was set (looked up from the log), falling back to its kind:id key. */
+function flagLabel(engine, key) {
+  return engine.log.find((e) => e.type === 'finding.flag' && e.target === key)?.payload.label ?? key;
+}
+const reasonLine = (reason) => (reason ? h('div', { class: 'reason-line' }, h('span', { class: 'muted' }, 'Your reason: '), reason) : null);
 const MISS_KINDS = { finding: ['Missed error', 'bad'], 'false-positive': ['False positive', 'warn'], order: ['Order', 'warn'], action: ['Action', 'bad'] };
 const truncate = (t = '', n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
@@ -255,12 +263,12 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
               h('tbody', null,
                 r.findings.findings.map((f) => h('tr', null,
                   h('td', { style: { width: '28px' } }, f.caught ? h('span', { class: 'tick ok' }, '✓') : h('span', { class: 'tick bad' }, '✗')),
-                  h('td', null, f.label, f.caught ? null : h('div', null, evidenceLink(f.evidence))),
+                  h('td', null, f.label, f.caught ? reasonLine(f.reason) : h('div', null, evidenceLink(f.evidence))),
                   h('td', { class: 'num muted' }, f.caught ? fmtClock(f.at, tz) : '—'),
                   h('td', { class: 'num' }, `${f.caught ? f.points : 0}/${f.points}`))),
                 r.findings.falsePositives.map((f) => h('tr', { class: 'penalty' },
                   h('td', null, h('span', { class: 'tick bad' }, '−')),
-                  h('td', null, `${f.decoy ? 'Decoy' : 'False positive'}: ${f.label}`, h('div', { class: 'small' }, f.message)),
+                  h('td', null, `${f.decoy ? 'Decoy' : 'False positive'}: ${f.label}`, reasonLine(f.reason), h('div', { class: 'small' }, f.message)),
                   h('td', { class: 'num muted' }, fmtClock(f.at, tz)),
                   h('td', { class: 'num' }, `−${f.points}`))))))),
         h('p', { class: 'hint', style: { marginTop: '10px' } },

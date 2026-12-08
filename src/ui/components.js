@@ -196,7 +196,7 @@ export function flagButton(ctx, kind, id, label) {
     dataset: { test: `flag-${kind}-${id}` },
     onclick: (e) => {
       e.stopPropagation();
-      ctx.act(on ? 'finding.unflag' : 'finding.flag', { kind, id: String(id), label }, on ? 'Flag removed' : 'Flagged as a finding');
+      ctx.act(on ? 'finding.unflag' : 'finding.flag', { kind, id: String(id), label }, on ? 'Flag removed' : 'Flagged as a finding: add a reason on the Findings page');
     },
   }, '⚑', on ? ' Flagged' : ' Flag');
 }

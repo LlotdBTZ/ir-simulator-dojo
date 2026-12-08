@@ -1,5 +1,5 @@
 // Scenario 3 playtests: a perfect run, and a "bulk-dismiss both alerts" run that must FAIL (and flags a decoy).
-import { flagAllPlanted, flagDecoy } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy, addReasons } from '../flags.mjs';
 const NOTES = `Rina Takahashi: confirmed compromise via adversary-in-the-middle (AiTM) phishing and session token theft. The "benefits enrollment" link proxied her sign-in through 198.51.100.140 (Frankfurt); she approved MFA herself. The stolen token was replayed from 203.0.113.88 (Johannesburg) with "MFA requirement satisfied by claim in the token" and an anomalous token detection.
 
 Persistence: DESKTOP-7Q2K9 was registered to her account from the attacker IP at 09:31.
@@ -67,6 +67,7 @@ async function playPerfect(b, shot) {
 
   // Flag every planted error
   await flagAllPlanted(b);
+  await addReasons(b);
   await b.run(`await click('nav-findings');`);
   await shot('findings');
 
@@ -104,6 +105,7 @@ export default {
       check(r, expect) {
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
         expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
+        expect(r.reasonsGiven === r.findingsTotal, `a reason was saved for every caught error (${r.reasonsGiven}/${r.findingsTotal})`);
         expect(r.score === 100, `score 100 (got ${r.score})`);
         expect(r.critical.length === 0, 'no critical fails');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);

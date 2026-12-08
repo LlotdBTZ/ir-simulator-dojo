@@ -42,3 +42,15 @@ export async function flagDecoy(b, decoyId) {
   const key = await b.run(`return window.__dojo.engine.scenario.answerKey.decoys.find((d) => d.id === ${JSON.stringify(decoyId)}).targets[0];`);
   await flagKey(b, key);
 }
+
+/** Give every current flag a one-line reason through the Findings page (type, then Enter to save). */
+export async function addReasons(b, reasonFor = (label) => `Suspicious: ${label.slice(0, 80)}`) {
+  const flags = await b.run(`await go('#/findings'); return window.__dojo.engine.select.flags().map((f) => ({ key: f.key, label: f.label }));`);
+  for (const f of flags) {
+    await b.run(`
+      const el = await until(() => T(${JSON.stringify(`reason-${f.key}`)}));
+      el.focus(); type(el, ${JSON.stringify(reasonFor(f.label))});
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(60);`);
+  }
+  return flags.length;
+}

@@ -7,6 +7,9 @@ import { CONSENT_POLICIES } from './state.js';
 
 export class ActionError extends Error {}
 
+/** Maximum length of a flag's one-line reason. */
+export const REASON_MAX = 160;
+
 /** Evidence types that can be flagged as findings; answer-key targets are written as `kind:id`. */
 export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'pr', 'chat', 'ticketComment'];
 
@@ -371,6 +374,17 @@ export const handlers = {
     const key = `${p.kind}:${p.id}`;
     need(!world.flags.some((f) => f.key === key), 'Already flagged');
     world.flags.push({ key, kind: p.kind, id: String(p.id), label: p.label ?? key, flaggedAt: ctx.now });
+    return { target: key };
+  },
+
+  /** Record (or clear) the responder's one-line reason for a flag. Not scored; shown in the debrief. */
+  'finding.note'(world, p, ctx) {
+    const key = `${p.kind}:${p.id}`;
+    const f = world.flags.find((x) => x.key === key);
+    need(f, 'Flag the evidence before adding a reason');
+    const reason = String(p.reason ?? '').trim().slice(0, REASON_MAX);
+    need(reason !== (f.reason ?? ''), 'Reason unchanged');
+    f.reason = reason;
     return { target: key };
   },
 

@@ -150,3 +150,21 @@ describe('grader', () => {
     assert.equal(r.pass, false);
   });
 });
+
+describe('flag reasons', () => {
+  test('reasons reach the result for caught errors and false positives, and never change the score', () => {
+    const firstPush = scenario.answerKey.findings[0].targets[0].split(':')[1];
+    const decoyAudit = scenario.answerKey.decoys[0].targets[0].split(':')[1];
+    const withReasons = beforeClose(perfectSteps(), [
+      ['finding.note', { kind: 'signIn', id: firstPush, reason: '15 denied pushes from 203.0.113.47 = push bombing' }],
+      ['finding.flag', { kind: 'audit', id: decoyAudit }],
+      ['finding.note', { kind: 'audit', id: decoyAudit, reason: 'New authenticator registered' }],
+    ]);
+    const r = gradeRun(play(scenario, withReasons));
+    assert.equal(r.findings.findings.find((f) => f.id === 'push-bombing').reason, '15 denied pushes from 203.0.113.47 = push bombing');
+    assert.equal(r.findings.falsePositives[0].reason, 'New authenticator registered');
+    assert.equal(r.findings.findings.find((f) => f.id === 'bad-pr').reason, null);
+    const without = gradeRun(play(scenario, beforeClose(perfectSteps(), [['finding.flag', { kind: 'audit', id: decoyAudit }]])));
+    assert.equal(r.score, without.score);
+  });
+});

@@ -119,7 +119,7 @@ function flaggedSummary(ctx) {
   const total = ctx.engine.scenario.answerKey.findings.length;
   return h('div', { class: 'callout callout-warn', dataset: { test: 'close-findings' } },
     h('strong', null, `Findings flagged: ${flags.length} (this scenario has ${total} planted errors)`),
-    flags.length ? h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.1em' } }, flags.map((f) => h('li', null, f.label))) : h('div', null, 'Nothing flagged yet.'),
+    flags.length ? h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.1em' } }, flags.map((f) => h('li', null, f.label, f.reason ? h('span', { class: 'muted' }, ` — ${f.reason}`) : h('span', { class: 'muted' }, ' (no reason given)')))) : h('div', null, 'Nothing flagged yet.'),
     h('div', { class: 'small', style: { marginTop: '6px' } }, 'Keep working to flag more on the Findings page and in the tools. Closure notes are not scored; compare them with the model answer.'));
 }
 

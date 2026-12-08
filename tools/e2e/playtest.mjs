@@ -51,6 +51,7 @@ async function execute(baseUrl, scenario, run) {
         critical: r.criticalFails.map((c) => c.id), orderViolations: r.orderViolations.map((o) => o.id),
         missed: r.misses.filter((m) => m.kind !== 'false-positive').map((m) => m.id),
         findingsCaught: r.findings.caught, findingsTotal: r.findings.total,
+        reasonsGiven: r.findings.findings.filter((f) => f.reason).length,
         falsePositives: r.findings.falsePositives.map((f) => f.decoyId ?? f.key),
       };`);
     // Evidence links open the environment in read-only review mode

@@ -221,3 +221,15 @@ test('timeline chat messages and comments use their event id, so they can be fla
   const engine = play(miniScenario(), [{ advance: 60 }]);
   assert.equal(engine.select.messages('ops')[0].id, 'ping');
 });
+
+test('a flag can carry a one-line reason, which is logged and capped at 160 characters', () => {
+  const engine = play(miniScenario(), [
+    ['finding.flag', { kind: 'signIn', id: 'si-1' }],
+    ['finding.note', { kind: 'signIn', id: 'si-1', reason: `  Odd IP ${'x'.repeat(300)}` }],
+  ]);
+  const [flag] = engine.select.flags();
+  assert.equal(flag.reason.length, 160);
+  assert.ok(flag.reason.startsWith('Odd IP'));
+  assert.equal(engine.log.at(-1).target, 'signIn:si-1');
+  assert.throws(() => engine.dispatch('finding.note', { kind: 'audit', id: 'nope', reason: 'x' }), /Flag the evidence before/);
+});
