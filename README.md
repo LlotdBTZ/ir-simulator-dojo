@@ -40,8 +40,11 @@ python -m http.server 8080
 Run the tests (Node 22+, no install step):
 
 ```bash
-npm test
+npm test          # unit tests: engine and grader (node:test)
+npm run e2e       # end-to-end playtest in headless Chrome/Edge
 ```
+
+The end-to-end playtest serves this checkout on a random local port and plays scenario 1 through the real UI twice: a perfect run (must PASS with 100) and a run that approves the bad pull request (must FAIL on a critical). It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play.
 
 ## Scenarios
 
@@ -107,6 +110,7 @@ scenarios/            index.js (registry) + one module per scenario
 tests/                node:test suites for the engine and grader
 docs/                 SCENARIO_AUTHORING.md, screenshots
 tools/serve.mjs       zero-dependency local server
+tools/e2e/            headless-browser playtest (DevTools protocol, no dependencies)
 ```
 
 ## Add a scenario
