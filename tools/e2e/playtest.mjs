@@ -17,8 +17,9 @@ import { launch } from './cdp.mjs';
 import { startServer } from '../serve.mjs';
 import mfaFatigue from './scenarios/mfa-fatigue.mjs';
 import oauthConsentPhishing from './scenarios/oauth-consent-phishing.mjs';
+import tokenTheft from './scenarios/token-theft.mjs';
 
-const SCENARIOS = [mfaFatigue, oauthConsentPhishing];
+const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft];
 
 const { values: opts } = parseArgs({
   options: {

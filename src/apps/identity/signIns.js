@@ -124,18 +124,22 @@ export function signInDetail(ctx, s, closeHref) {
     case 'auth':
       body = h('div', { class: 'stack' },
         kv([['Authentication requirement', s.authenticationRequirement === 'multiFactorAuthentication' ? 'Multifactor authentication' : 'Single-factor authentication']]),
-        table({
-          columns: [
-            { label: 'Date', class: 'nowrap', render: (d) => fmtShort(d.authenticationStepDateTime, ctx.tz) },
-            { label: 'Requirement', render: (d) => d.authenticationStepRequirement ?? '—' },
-            { label: 'Method', render: (d) => d.authenticationMethod },
-            { label: 'Method detail', render: (d) => d.authenticationMethodDetail ?? '—' },
-            { label: 'Succeeded', render: (d) => (d.succeeded ? badge('true', 'ok') : badge('false', 'bad')) },
-            { label: 'Result detail', render: (d) => d.authenticationStepResultDetail },
-          ],
-          rows: s.authenticationDetails,
-          empty: 'No authentication steps recorded.',
-        }));
+        // One card per step (instead of a wide table) so the result detail is always readable in the pane.
+        s.authenticationDetails.length
+          ? h('ol', { class: 'auth-steps' },
+            s.authenticationDetails.map((d) =>
+              h('li', { class: 'subcard' },
+                h('div', { class: 'row', style: { gap: '8px' } },
+                  h('strong', null, d.authenticationStepRequirement ?? 'Authentication step'),
+                  d.succeeded ? badge('Succeeded', 'ok') : badge('Failed', 'bad'),
+                  h('span', { class: 'spacer' }),
+                  h('span', { class: 'muted small' }, fmtShort(d.authenticationStepDateTime, ctx.tz))),
+                kv([
+                  ['Method', d.authenticationMethod],
+                  ['Method detail', d.authenticationMethodDetail ?? '—'],
+                  ['Result detail', d.authenticationStepResultDetail],
+                ]))))
+          : h('div', { class: 'empty' }, 'No authentication steps recorded.'));
       break;
     case 'ca':
       body = table({
