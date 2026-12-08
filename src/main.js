@@ -152,6 +152,7 @@ function makeCtx(appId) {
     clearDraft(key) {
       delete session.drafts[key];
     },
+    unread: () => ({ ...session.chatUnread }),
     clearUnread(channelId) {
       if (channelId) delete session.chatUnread[channelId];
       renderRail();
