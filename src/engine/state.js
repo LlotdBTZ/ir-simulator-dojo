@@ -32,6 +32,11 @@ export function createWorld(seed) {
     devices: (s.devices ?? []).map((d) => ({ accountEnabled: true, registeredOwners: [], ...d })),
     // Evidence the responder has flagged as a finding ({ key: 'kind:id', kind, id, label, flaggedAt }).
     flags: [],
+    // Directory roles (microsoft.graph.unifiedRoleDefinition), active assignments
+    // (unifiedRoleAssignment / PIM-activated instances) and PIM eligibilities (unifiedRoleEligibilitySchedule).
+    roleDefinitions: s.roleDefinitions ?? [],
+    roleAssignments: s.roleAssignments ?? [],
+    roleEligibilities: s.roleEligibilities ?? [],
     authorizationPolicy: s.authorizationPolicy ?? {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',
@@ -111,6 +116,15 @@ export function createSelectors(world) {
     devicesForUser: (userId) => copy(world.devices.filter((d) => d.registeredOwners.includes(userId))),
     flags: () => copy(world.flags),
     isFlagged: (kind, id) => world.flags.some((f) => f.key === `${kind}:${id}`),
+
+    roles: () => copy(world.roleDefinitions),
+    role: (id) => copy(world.roleDefinitions.find((r) => r.id === id)),
+    roleAssignments: () => copy(world.roleAssignments),
+    roleEligibilities: () => copy(world.roleEligibilities),
+    assignmentsFor: (roleId) => copy(world.roleAssignments.filter((a) => a.roleDefinitionId === roleId)),
+    eligibilitiesFor: (roleId) => copy(world.roleEligibilities.filter((e) => e.roleDefinitionId === roleId)),
+    assignmentsForPrincipal: (principalId) => copy(world.roleAssignments.filter((a) => a.principalId === principalId)),
+    eligibilitiesForPrincipal: (principalId) => copy(world.roleEligibilities.filter((e) => e.principalId === principalId)),
     consentPolicy: () => consentPolicyKey(world.authorizationPolicy),
 
     /** Resolve any directory object or persona id to a display name. */

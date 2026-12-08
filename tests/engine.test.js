@@ -233,3 +233,30 @@ test('a flag can carry a one-line reason, which is logged and capped at 160 char
   assert.equal(engine.log.at(-1).target, 'signIn:si-1');
   assert.throws(() => engine.dispatch('finding.note', { kind: 'audit', id: 'nope', reason: 'x' }), /Flag the evidence before/);
 });
+
+// ---------------- Directory roles and CA state ----------------
+function roleScenario() {
+  const scn = miniScenario();
+  scn.seed.roleDefinitions = [{ id: 'role-ga', displayName: 'Global Administrator', isBuiltIn: true, isPrivileged: true }];
+  scn.seed.roleAssignments = [{ id: 'ra-1', principalId: 'u1', roleDefinitionId: 'role-ga', directoryScopeId: '/', assignmentType: 'Assigned', startDateTime: '2026-01-01T00:00:00Z', endDateTime: null }];
+  scn.seed.roleEligibilities = [{ id: 're-1', principalId: 'u1', roleDefinitionId: 'role-ga', directoryScopeId: '/', startDateTime: '2026-01-01T00:00:00Z', endDateTime: null }];
+  scn.seed.conditionalAccessPolicies = [{ id: 'ca-1', displayName: 'CA1', state: 'disabled', conditions: { users: {} }, grantControls: { builtInControls: ['mfa'] } }];
+  return scn;
+}
+
+test('removing a role assignment or eligibility is logged and audited', () => {
+  const engine = play(roleScenario(), [['role.removeAssignment', { assignmentId: 'ra-1' }], ['role.removeEligibility', { eligibilityId: 're-1' }]]);
+  assert.deepEqual(engine.select.assignmentsFor('role-ga'), []);
+  assert.deepEqual(engine.select.eligibilitiesForPrincipal('u1'), []);
+  assert.deepEqual(engine.log.map((e) => e.target), ['ra-1', 're-1']);
+  assert.deepEqual(engine.select.audits().map((a) => a.activityDisplayName), ['Remove eligible member from role', 'Remove member from role']);
+  assert.throws(() => engine.dispatch('role.removeAssignment', { assignmentId: 'ra-1' }), /Unknown role assignment/);
+});
+
+test('a CA policy state can be changed (and is audited with old and new values)', () => {
+  const engine = play(roleScenario(), [['ca.setState', { policyId: 'ca-1', state: 'enabled' }]]);
+  assert.equal(engine.select.policy('ca-1').state, 'enabled');
+  assert.equal(engine.select.audits()[0].targetResources[0].modifiedProperties[0].newValue, '"enabled"');
+  assert.throws(() => engine.dispatch('ca.setState', { policyId: 'ca-1', state: 'enabled' }), /already enabled/);
+  assert.throws(() => engine.dispatch('ca.setState', { policyId: 'ca-1', state: 'sideways' }), /Unknown policy state/);
+});

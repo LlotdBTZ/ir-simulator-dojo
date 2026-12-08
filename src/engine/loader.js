@@ -38,7 +38,7 @@ export function validateScenario(scn) {
 
   // ids referenced by the seed must be unique
   const seen = new Set();
-  for (const coll of ['users', 'groups', 'conditionalAccessPolicies', 'signIns', 'directoryAudits', 'servicePrincipals', 'oauth2PermissionGrants', 'riskDetections', 'devices']) {
+  for (const coll of ['users', 'groups', 'conditionalAccessPolicies', 'signIns', 'directoryAudits', 'servicePrincipals', 'oauth2PermissionGrants', 'riskDetections', 'devices', 'roleDefinitions', 'roleAssignments', 'roleEligibilities']) {
     for (const item of scn.seed[coll] ?? []) {
       if (!item.id) problems.push(`seed.${coll}: item without id`);
       else if (seen.has(item.id)) problems.push(`seed: duplicate id "${item.id}"`);
@@ -130,6 +130,8 @@ export function evidenceKeys(scn) {
   add('grant', seed.oauth2PermissionGrants);
   add('device', seed.devices);
   add('riskDetection', seed.riskDetections);
+  add('roleAssignment', seed.roleAssignments);
+  add('roleEligibility', seed.roleEligibilities);
   add('pr', seed.pullRequests, (p) => p.number);
   add('chat', seed.chat?.messages);
   add('ticketComment', (seed.tickets ?? []).flatMap((t) => t.comments ?? []));

@@ -11,7 +11,7 @@ export class ActionError extends Error {}
 export const REASON_MAX = 160;
 
 /** Evidence types that can be flagged as findings; answer-key targets are written as `kind:id`. */
-export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'pr', 'chat', 'ticketComment'];
+export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'roleAssignment', 'roleEligibility', 'pr', 'chat', 'ticketComment'];
 
 const need = (cond, msg) => {
   if (!cond) throw new ActionError(msg);
@@ -58,6 +58,16 @@ function getDevice(world, id) {
   return d;
 }
 const deviceTarget = (d, modifiedProperties = []) => ({ id: d.id, displayName: d.displayName, type: 'Device', modifiedProperties });
+const CA_STATES = ['enabled', 'disabled', 'enabledForReportingButNotEnforced'];
+/** Audit targets for a role assignment or eligibility: the principal and the role. */
+function roleTargets(world, a) {
+  const user = world.users.find((u) => u.id === a.principalId);
+  const role = world.roleDefinitions.find((r) => r.id === a.roleDefinitionId);
+  return [
+    user ? userTarget(user) : { id: a.principalId, displayName: a.principalId, type: 'User', modifiedProperties: [] },
+    { id: a.roleDefinitionId, displayName: role?.displayName ?? a.roleDefinitionId, type: 'Role', modifiedProperties: [] },
+  ];
+}
 function getChannel(world, id) {
   const c = world.chat.channels.find((x) => x.id === id);
   need(c, `Unknown channel: ${id}`);
@@ -365,6 +375,52 @@ export const handlers = {
       targetResources: [deviceTarget(d)],
     });
     return { target: d.id };
+  },
+
+  // ---------------- Directory roles and Conditional Access state ----------------
+  'role.removeAssignment'(world, p, ctx) {
+    const a = world.roleAssignments.find((x) => x.id === p.assignmentId);
+    need(a, `Unknown role assignment: ${p.assignmentId}`);
+    world.roleAssignments = world.roleAssignments.filter((x) => x.id !== a.id);
+    ctx.audit({
+      activityDisplayName: 'Remove member from role',
+      category: 'RoleManagement',
+      operationType: 'Unassign',
+      targetResources: roleTargets(world, a),
+      additionalDetails: [{ key: 'AssignmentType', value: a.assignmentType }],
+    });
+    return { target: a.id };
+  },
+
+  'role.removeEligibility'(world, p, ctx) {
+    const e = world.roleEligibilities.find((x) => x.id === p.eligibilityId);
+    need(e, `Unknown role eligibility: ${p.eligibilityId}`);
+    world.roleEligibilities = world.roleEligibilities.filter((x) => x.id !== e.id);
+    ctx.audit({
+      activityDisplayName: 'Remove eligible member from role',
+      category: 'RoleManagement',
+      operationType: 'Unassign',
+      loggedByService: 'PIM',
+      targetResources: roleTargets(world, e),
+    });
+    return { target: e.id };
+  },
+
+  'ca.setState'(world, p, ctx) {
+    const pol = getPolicy(world, p.policyId);
+    need(CA_STATES.includes(p.state), `Unknown policy state: ${p.state}`);
+    need(pol.state !== p.state, `Policy is already ${p.state}`);
+    const old = pol.state;
+    pol.state = p.state;
+    pol.modifiedDateTime = ctx.now;
+    ctx.audit({
+      activityDisplayName: 'Update conditional access policy',
+      category: 'Policy',
+      operationType: 'Update',
+      loggedByService: 'Conditional Access',
+      targetResources: [policyTarget(pol, [{ displayName: 'State', oldValue: `"${old}"`, newValue: `"${p.state}"` }])],
+    });
+    return { target: pol.id };
   },
 
   // ---------------- Findings (flagged evidence) ----------------
