@@ -114,7 +114,7 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
         return;
     }
     const app = ev.app ?? appFor(ev.type === 'notify' ? 'notify' : ev.type);
-    bus.emit('event', { event: ev, app, title, preview: ev.text ?? ev.ticket?.summary ?? ev.pr?.title ?? '', route: ev.route ?? routeFor(ev) });
+    bus.emit('event', { event: ev, app, title, preview: ev.text ?? (ev.ticket ? `Priority ${ev.ticket.priority ?? 'n/a'} · reported by ${ev.ticket.reporter ?? 'unknown'}` : ev.pr?.title ?? ''), route: ev.route ?? routeFor(ev) });
     bus.emit('change', { source: 'event', id: ev.id });
   }
 

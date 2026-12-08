@@ -1,0 +1,51 @@
+// Identity console: an original admin UI over Graph-shaped identity data.
+import { h, mount } from '../../ui/dom.js';
+import { renderOverview } from './overview.js';
+import { renderUsers } from './users.js';
+import { renderUserDetail } from './userDetail.js';
+import { renderGroups } from './groups.js';
+import { renderPolicies } from './caPolicies.js';
+import { renderSignIns } from './signIns.js';
+import { renderAudit } from './audit.js';
+
+const SECTIONS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'users', label: 'Users' },
+  { id: 'groups', label: 'Groups' },
+  { id: 'ca', label: 'Conditional Access' },
+  { id: 'signins', label: 'Sign-in logs' },
+  { id: 'audit', label: 'Audit logs' },
+];
+
+export default {
+  id: 'identity',
+  label: 'Identity console',
+  icon: 'identity',
+  color: 'var(--identity)',
+  render(el, ctx, params) {
+    const section = params[0] ?? 'overview';
+    const org = ctx.select.org();
+    const content = h('section', { class: 'idc-content' });
+    mount(el,
+      h('div', { class: 'idc' },
+        h('nav', { class: 'idc-nav', 'aria-label': 'Identity console sections' },
+          h('div', { class: 'idc-tenant' }, h('strong', null, org.displayName), h('span', { class: 'muted small' }, org.domain)),
+          SECTIONS.map((s) => h('a', { href: `#/identity/${s.id}`, 'aria-current': section === s.id ? 'page' : undefined, dataset: { test: `idc-${s.id}` } }, s.label))),
+        content));
+    const rest = params.slice(1);
+    switch (section) {
+      case 'users':
+        return rest[0] ? renderUserDetail(content, ctx, rest) : renderUsers(content, ctx);
+      case 'groups':
+        return renderGroups(content, ctx, rest);
+      case 'ca':
+        return renderPolicies(content, ctx, rest);
+      case 'signins':
+        return renderSignIns(content, ctx, rest);
+      case 'audit':
+        return renderAudit(content, ctx, rest);
+      default:
+        return renderOverview(content, ctx);
+    }
+  },
+};

@@ -1,22 +1,424 @@
-import { h, mount } from './ui/dom.js';
-import { scenarios } from '../scenarios/index.js';
+// App shell: landing page, scenario session, sim controls, tool rail, routing and notifications.
+// The shell owns UI-only state (unread counts, drafts, filters); world state lives in the engine.
+import { h, mount, icon } from './ui/dom.js';
+import { modal, toast, confirmDialog, badge } from './ui/components.js';
+import { fmtClock, fmtDay, tzAbbr, fmtDuration } from './ui/format.js';
+import { parseHash, go } from './router.js';
+import { createEngine, ActionError } from './engine/engine.js';
+import { SPEEDS } from './engine/timeline.js';
+import { scenarios, comingSoon } from '../scenarios/index.js';
+import identity from './apps/identity/index.js';
+import tickets from './apps/tickets/index.js';
+import chat from './apps/chat/index.js';
+import codereview from './apps/codereview/index.js';
+
+const APPS = [identity, tickets, chat, codereview];
+const APP_BY_ID = Object.fromEntries(APPS.map((a) => [a.id, a]));
 
 const main = document.getElementById('main');
+const rail = document.getElementById('rail');
+const controls = document.getElementById('sim-controls');
 
+/** @type {null | {meta, module, engine, unread, chatUnread, ui, drafts, viewed:Set, result, grading:boolean}} */
+let session = null;
+
+// ------------------------------------------------------------------------------------------
+// Session lifecycle
+async function startScenario(id) {
+  const meta = scenarios.find((s) => s.id === id);
+  if (!meta) return;
+  const module = await meta.load();
+  const scn = module.default;
+  modal({
+    title: scn.title,
+    wide: true,
+    test: 'briefing',
+    body: h('div', { class: 'stack' },
+      ...scn.briefing.map((p) => h('p', { style: { margin: 0 } }, p)),
+      h('div', { class: 'callout callout-info' },
+        h('strong', null, 'Your objectives'),
+        h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.2em' } }, scn.objectives.map((o) => h('li', null, o)))),
+      h('p', { class: 'hint', style: { margin: 0 } },
+        'The clock runs in simulated time. Use the speed control (pause to 10×) or "Skip to next event" in the top bar. ',
+        'Every action you take is logged with a timestamp and graded when you close the ticket.')),
+    actions: [
+      { label: 'Cancel' },
+      { label: 'Start scenario', kind: 'primary', test: 'start-scenario', onClick: () => beginSession(meta, module) },
+    ],
+  });
+}
+
+function beginSession(meta, module) {
+  session?.engine.destroy();
+  const engine = createEngine(module);
+  session = {
+    meta, module, engine,
+    unread: { identity: 0, tickets: 0, chat: 0, review: 0 },
+    chatUnread: {},
+    ui: {},
+    drafts: {},
+    viewed: new Set(),
+    result: null,
+    grading: false,
+  };
+  engine.on('event', onEngineEvent);
+  engine.on('change', () => scheduleRender());
+  engine.on('tick', renderControls);
+  engine.on('finished', onFinished);
+  engine.clock.advance(0); // fire t=0 events
+  engine.startClock();
+  go('#/tickets');
+  renderChrome();
+}
+
+function endSession() {
+  session?.engine.destroy();
+  session = null;
+  renderChrome();
+}
+
+function onEngineEvent({ event, app, title, preview, route }) {
+  const { parts } = parseHash();
+  const viewingApp = parts[0];
+  if (event.type === 'chat.message') {
+    const viewingChannel = viewingApp === 'chat' && (parts[1] ?? defaultChannel()) === event.channel;
+    if (!viewingChannel) session.chatUnread[event.channel] = (session.chatUnread[event.channel] ?? 0) + 1;
+  } else if (viewingApp !== app && app in session.unread) {
+    session.unread[app]++;
+  }
+  toast({ title, body: preview, app, onClick: route ? () => go(route) : undefined });
+  renderRail();
+}
+
+async function onFinished() {
+  session.grading = true;
+  renderChrome();
+  try {
+    const { gradeRun } = await import('./grader/grader.js');
+    session.result = await gradeRun(session.engine);
+  } catch (e) {
+    console.error(e);
+    session.result = { error: String(e.message ?? e) };
+  }
+  session.grading = false;
+  go('#/results');
+}
+
+export const defaultChannel = () => session?.engine.select.channels()[0]?.id;
+
+// ------------------------------------------------------------------------------------------
+// Context handed to apps
+function makeCtx(appId) {
+  const engine = session.engine;
+  return {
+    engine,
+    select: engine.select,
+    tz: engine.clock.tz,
+    now: () => engine.clock.iso(),
+    readOnly: engine.finished,
+    nav: go,
+    toast,
+    /** Dispatch a responder action; show errors as toasts. Returns true on success. */
+    act(type, payload, successMessage) {
+      try {
+        engine.dispatch(type, payload);
+        if (successMessage) toast({ title: successMessage, app: appId, timeout: 3500 });
+        return true;
+      } catch (e) {
+        if (!(e instanceof ActionError)) console.error(e);
+        toast({ title: 'Action failed', body: e.message, app: appId });
+        return false;
+      }
+    },
+    /** Log an investigative view once per target (opening a sign-in, an audit entry, ...). */
+    view(kind, id) {
+      const key = `${kind}:${id}`;
+      if (session.viewed.has(key) || engine.finished) return;
+      session.viewed.add(key);
+      engine.dispatch(`view.${kind}`, { id });
+    },
+    /** Persistent UI state per key (filters, selected tab) that survives re-renders. */
+    state(key, defaults = {}) {
+      session.ui[key] ??= { ...defaults };
+      return session.ui[key];
+    },
+    /** Bind a text input/textarea to a persisted draft. */
+    draft(el, key) {
+      el.dataset.key = key;
+      el.value = session.drafts[key] ?? '';
+      el.addEventListener('input', () => (session.drafts[key] = el.value));
+      return el;
+    },
+    clearDraft(key) {
+      delete session.drafts[key];
+    },
+    clearUnread(channelId) {
+      if (channelId) delete session.chatUnread[channelId];
+      renderRail();
+    },
+    rerender: () => scheduleRender(),
+  };
+}
+
+// ------------------------------------------------------------------------------------------
+// Rendering
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  queueMicrotask(() => {
+    renderQueued = false;
+    renderView();
+  });
+}
+
+function renderChrome() {
+  renderControls();
+  renderRail();
+  renderView();
+}
+
+function renderControls() {
+  if (!session) {
+    controls.hidden = true;
+    return;
+  }
+  controls.hidden = false;
+  const { engine } = session;
+  const iso = engine.clock.iso();
+  const tz = engine.clock.tz;
+  if (engine.finished) {
+    mount(controls,
+      h('div', { class: 'sim-clock' }, h('span', { class: 'time' }, fmtClock(iso, tz)), h('span', { class: 'date' }, `${fmtDay(iso, tz)} · ${tzAbbr(iso, tz)}`)),
+      session.grading ? h('span', { class: 'sim-next' }, 'Grading…') : h('a', { class: 'btn btn-primary', href: '#/results', dataset: { test: 'view-results' } }, 'View results'));
+    return;
+  }
+  const next = engine.clock.nextIn();
+  const existing = controls.querySelector('.sim-clock .time');
+  if (existing && controls.dataset.speed === String(engine.clock.speed) && controls.dataset.pending === String(engine.clock.pending())) {
+    // fast path: update text only (keeps button focus stable while the clock ticks)
+    existing.textContent = fmtClock(iso, tz);
+    controls.querySelector('.sim-next').textContent = next === null ? 'No more scheduled events' : `Next event in ${fmtDuration(next)}`;
+    return;
+  }
+  controls.dataset.speed = String(engine.clock.speed);
+  controls.dataset.pending = String(engine.clock.pending());
+  mount(controls,
+    h('span', { class: 'sim-next', 'aria-live': 'off' }, next === null ? 'No more scheduled events' : `Next event in ${fmtDuration(next)}`),
+    h('div', { class: 'sim-clock', title: 'Simulated time' },
+      h('span', { class: 'time', 'aria-label': 'Simulated time' }, fmtClock(iso, tz)),
+      h('span', { class: 'date' }, `${fmtDay(iso, tz)} · ${tzAbbr(iso, tz)}`)),
+    h('div', { class: 'speed', role: 'group', 'aria-label': 'Simulation speed' },
+      SPEEDS.map((s) =>
+        h('button', {
+          type: 'button', 'aria-pressed': String(engine.clock.speed === s), title: s === 0 ? 'Pause' : `${s}× speed`,
+          dataset: { test: `speed-${s}` },
+          onclick: () => { engine.clock.setSpeed(s); renderControls(); },
+        }, s === 0 ? '❚❚' : `${s}×`))),
+    h('button', {
+      class: 'btn btn-sm', type: 'button', disabled: next === null, dataset: { test: 'skip' },
+      title: 'Jump the clock to the next scripted event',
+      onclick: () => engine.clock.skipToNext(),
+    }, icon('skip'), 'Skip to next event'));
+}
+
+function renderRail() {
+  if (!session) {
+    rail.hidden = true;
+    return;
+  }
+  rail.hidden = false;
+  const current = parseHash().parts[0];
+  const chatCount = Object.values(session.chatUnread).reduce((a, b) => a + b, 0);
+  mount(rail,
+    h('div', { class: 'rail-label' }, 'Tools'),
+    APPS.map((app) => {
+      const count = app.id === 'chat' ? chatCount : session.unread[app.id];
+      return h('a', {
+        href: `#/${app.id}`, 'aria-current': current === app.id ? 'page' : undefined, dataset: { test: `nav-${app.id}` },
+      },
+      h('span', { class: 'app-ico', style: { background: app.color } }, icon(app.icon)),
+      h('span', { class: 'label' }, app.label),
+      count ? h('span', { class: 'count', 'aria-label': `${count} unread` }, String(count)) : null);
+    }),
+    h('div', { class: 'rail-foot' },
+      h('div', { class: 'mission' }, h('strong', null, session.meta.title)),
+      session.engine.finished
+        ? h('a', { class: 'btn btn-sm', href: '#/results' }, 'Results')
+        : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => showBriefing() }, 'Briefing'),
+      h('button', {
+        class: 'btn btn-sm btn-ghost', type: 'button',
+        onclick: async () => {
+          if (session.engine.finished || (await confirmDialog({ title: 'Leave this scenario?', message: 'Your progress will be lost. The scenario is only graded when you close the ticket.', confirmLabel: 'Leave', danger: true }))) {
+            endSession();
+            go('#/');
+          }
+        },
+      }, 'Exit scenario')));
+}
+
+function showBriefing() {
+  const scn = session.engine.scenario;
+  modal({
+    title: 'Briefing',
+    wide: true,
+    body: h('div', { class: 'stack' },
+      ...scn.briefing.map((p) => h('p', { style: { margin: 0 } }, p)),
+      h('ul', null, scn.objectives.map((o) => h('li', null, o)))),
+    actions: [{ label: 'Close', kind: 'primary' }],
+  });
+}
+
+function captureFocus() {
+  const a = document.activeElement;
+  const scrolls = [...main.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight]);
+  return {
+    key: a?.dataset?.key ?? a?.dataset?.test,
+    start: a?.selectionStart,
+    end: a?.selectionEnd,
+    scrolls,
+    winY: window.scrollY,
+  };
+}
+function restoreFocus(f) {
+  for (const [key, top, fromBottom] of f.scrolls) {
+    const el = main.querySelector(`[data-scroll="${key}"]`);
+    if (!el) continue;
+    // stick to bottom for chat-like panes if the user was at the bottom
+    if (el.dataset.stick === 'bottom' && fromBottom < 40) el.scrollTop = el.scrollHeight;
+    else el.scrollTop = top;
+  }
+  window.scrollTo(0, f.winY);
+  if (!f.key) return;
+  const el = main.querySelector(`[data-key="${CSS.escape(f.key)}"]`) ?? main.querySelector(`[data-test="${CSS.escape(f.key)}"]`);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (typeof f.start === 'number' && el.setSelectionRange) el.setSelectionRange(f.start, f.end);
+}
+
+let lastRoute = '';
+function renderView() {
+  const { parts, query } = parseHash();
+  const route = parts.join('/');
+  const routeChanged = route !== lastRoute;
+  lastRoute = route;
+  const focus = routeChanged ? null : captureFocus();
+
+  if (!parts.length || !session) {
+    if (parts.length && !session) history.replaceState(null, '', '#/');
+    document.title = 'IR Simulator Dojo';
+    renderLanding();
+    rail.hidden = true;
+    controls.hidden = true;
+    return;
+  }
+
+  if (parts[0] === 'results') {
+    renderResults();
+  } else {
+    const app = APP_BY_ID[parts[0]];
+    if (!app) {
+      go('#/tickets');
+      return;
+    }
+    if (app.id !== 'chat') session.unread[app.id] = 0;
+    const ctx = makeCtx(app.id);
+    const container = h('div', { class: `app app-${app.id}` });
+    const banner = session.engine.finished
+      ? h('div', { class: 'review-banner', role: 'note' },
+        h('strong', null, 'Review mode.'), ' The scenario is finished and the environment is read-only.',
+        h('span', { class: 'spacer' }),
+        h('a', { class: 'btn btn-sm', href: '#/results' }, '← Back to results'))
+      : null;
+    mount(main, banner, container);
+    app.render(container, ctx, parts.slice(1), query);
+    document.title = `${app.label} · IR Simulator Dojo`;
+  }
+  renderRail();
+  if (focus) restoreFocus(focus);
+  else main.querySelector('[data-scroll][data-stick="bottom"]')?.scrollTo(0, 1e9);
+}
+
+async function renderResults() {
+  document.title = 'Results · IR Simulator Dojo';
+  if (!session.engine.finished) {
+    mount(main, h('div', { class: 'empty' }, 'Results appear when you close the ticket.'));
+    return;
+  }
+  if (!session.result) {
+    mount(main, h('div', { class: 'empty' }, 'Grading…'));
+    return;
+  }
+  try {
+    const { renderResultsPage } = await import('./results/results.js');
+    renderResultsPage(main, {
+      result: session.result,
+      engine: session.engine,
+      onReplay: () => beginSession(session.meta, session.module),
+      onExit: () => { endSession(); go('#/'); },
+    });
+  } catch (e) {
+    console.error(e);
+    mount(main, h('pre', { class: 'card card-pad pre-wrap' }, JSON.stringify(session.result, null, 2)));
+  }
+}
+
+// ------------------------------------------------------------------------------------------
+// Landing
 function renderLanding() {
   mount(main,
     h('div', { class: 'landing' },
       h('section', { class: 'hero' },
         h('div', null,
           h('h1', null, 'IR Simulator Dojo'),
-          h('p', { class: 'lede' }, 'Incident response training in your browser. Investigate with mock identity, ticketing, chat and code-review tools, contain the threat under pressure, then get graded.'),
-        ),
-      ),
+          h('p', { class: 'lede' },
+            'Practice incident response the way it happens at work: a ticket lands, the logs tell a story, ',
+            'a manager wants it fixed now, and a teammate has a "quick fix". Investigate with mock identity, ticketing, chat and code-review tools, ',
+            'contain the threat, write it up, and get graded.'),
+          h('div', { class: 'row', style: { marginTop: '16px' } },
+            h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
+            h('a', { class: 'btn btn-lg', href: 'https://github.com/LlotdBTZ/ir-simulator-dojo#readme', target: '_blank', rel: 'noopener' }, 'How it works'))),
+        h('div', { class: 'hero-panel', 'aria-hidden': 'true' },
+          h('div', null, h('span', { class: 'k' }, '01:58 '), 'push denied · 203.0.113.47 · Bucharest'),
+          h('div', null, h('span', { class: 'k' }, '02:03 '), 'push denied · 203.0.113.47'),
+          h('div', null, h('span', { class: 'k' }, '  … '), h('span', { class: 'bad' }, '13 more denied')),
+          h('div', null, h('span', { class: 'k' }, '03:09 '), h('span', { class: 'ok' }, 'push approved')),
+          h('div', null, h('span', { class: 'k' }, '03:14 '), 'User registered security info'),
+          h('div', null, h('span', { class: 'k' }, '03:31 '), 'sign-in · 198.51.100.23 · Singapore'),
+          h('div', null, h('span', { class: 'k' }, '08:02 '), 'HD-4127 assigned to you'))),
+      h('div', { class: 'steps' },
+        [['Triage', 'A ticket and chat messages arrive on a simulated clock.'],
+          ['Investigate', 'Sign-in logs, audit logs, users, groups and Conditional Access.'],
+          ['Respond', 'Contain the threat and handle pressure, shortcuts and a risky PR.'],
+          ['Debrief', 'PASS/FAIL, score, misses linked to evidence, and a model answer.']]
+          .map(([t, d], i) => h('div', { class: 'step' }, h('span', { class: 'n' }, String(i + 1)), h('b', null, t), h('span', { class: 'muted small' }, d)))),
+      h('h2', null, 'Scenarios'),
       h('div', { class: 'scenario-grid' },
-        scenarios.length ? null : h('p', { class: 'muted' }, 'No scenarios installed yet.'),
-      ),
-    ),
-  );
+        scenarios.map((s) =>
+          h('article', { class: 'card scenario-card' },
+            h('h3', null, s.title),
+            h('div', { class: 'meta' }, badge(s.difficulty, 'info'), badge(`~${s.estMinutes} min`), s.tags.slice(0, 2).map((t) => badge(t))),
+            h('p', { class: 'muted', style: { margin: 0 } }, s.summary),
+            h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'button', dataset: { test: `start-${s.id}` }, onclick: () => startScenario(s.id) }, 'Start')))),
+        comingSoon.map((s) =>
+          h('article', { class: 'card scenario-card locked', 'aria-disabled': 'true' },
+            h('h3', null, s.title),
+            h('div', { class: 'meta' }, badge('Coming soon')),
+            h('p', { class: 'muted', style: { margin: 0 } }, s.summary)))),
+      h('p', { class: 'landing-foot' },
+        'IR Simulator Dojo is an independent, open-source training project. It is not affiliated with, endorsed by, or sponsored by Microsoft, Atlassian, Slack, GitHub or any other vendor. ',
+        'All organizations, people, tenants and IP addresses are fictional (IPs are from documentation ranges).')));
 }
 
-renderLanding();
+// ------------------------------------------------------------------------------------------
+window.addEventListener('hashchange', () => {
+  renderView();
+  main.focus({ preventScroll: true });
+});
+window.addEventListener('beforeunload', (e) => {
+  if (session && !session.engine.finished) e.preventDefault();
+});
+renderChrome();
+
+// Expose a read-only handle for debugging and automated playtests.
+Object.defineProperty(window, '__dojo', { get: () => (session ? { engine: session.engine, result: session.result } : null) });
