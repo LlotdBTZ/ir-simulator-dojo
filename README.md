@@ -1,6 +1,6 @@
 # IR Simulator Dojo
 
-**Incident response practice in your browser.** IR Simulator Dojo drops you into a realistic security incident at a fictional company. A ticket lands in your queue, the sign-in logs tell a story, a manager wants the user back online *now*, and a teammate has a "quick fix" waiting in a pull request. You investigate and respond with mock identity, ticketing, chat and code-review tools while the clock runs. When you close the ticket with your notes, the simulator grades you: PASS/FAIL, a score, what you did well, what you missed (linked to the exact evidence), any risky actions, and a model answer. It is a static site with zero dependencies, built for interview practice and for learning the identity-investigation workflow.
+**Incident response practice in your browser.** IR Simulator Dojo drops you into a realistic security incident at a fictional company. A ticket lands in your queue, the sign-in logs tell a story, a manager wants the user back online *now*, and a teammate has a "quick fix" waiting in a pull request. You investigate and respond with mock identity, ticketing, chat and code-review tools while the clock runs. Every scenario hides a fixed number of planted errors, from attacker sign-ins to weak controls and bad advice from teammates, and you flag each one where you find it. When you close the ticket, the simulator grades you: PASS/FAIL, a score, the errors you caught and missed (linked to the exact evidence), any risky actions, and a model answer. It is a static site with zero dependencies, built for interview practice and for learning the identity-investigation workflow.
 
 > **Play it:** https://llotdbtz.github.io/ir-simulator-dojo/
 
@@ -26,8 +26,11 @@
    - Audit logs, users and their authentication methods, groups, and Conditional Access policies.
 4. **Respond.** Contain the threat: disable or enable the account, reset the password, revoke sessions, delete authentication methods, and manage group membership or CA exclusions. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
 5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar.
-6. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
-7. **Debrief.** Follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
+6. **Flag the planted errors.** The briefing tells you how many there are. Use **⚑ Flag** on the evidence wherever you find it (a sign-in, audit entry, authentication method, app, grant, device, risk detection, policy, PR, chat message or ticket comment), and review them on the **Findings** page. Flagging something harmless is a false positive and costs points; some evidence is a deliberate decoy.
+7. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
+8. **Debrief.** See which errors you caught and missed, follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
+
+**Scoring:** response actions (60 points: containment steps, rejecting the bad change, communicating) plus planted errors caught (40 points, minus false positives). PASS needs 70+ and no critical fail. A critical fail is a dangerous action such as approving the bad PR, and it is an automatic FAIL. Closure notes are not scored; compare them with the model answer.
 
 ### Run it locally
 
@@ -65,7 +68,7 @@ flowchart LR
   subgraph Scenario["/scenarios (data)"]
     S1[seed: users, groups, CA policies,<br/>sign-ins, audits, tickets, chat]
     S2[timeline: scheduled and<br/>action-triggered events]
-    S3[answer key: required actions,<br/>order rules, critical fails,<br/>rubric, model answer]
+    S3[answer key: required actions,<br/>order rules, critical fails,<br/>planted errors, decoys, model answer]
   end
 
   subgraph Engine["/src/engine"]
@@ -85,7 +88,7 @@ flowchart LR
 
   subgraph Grader["/src/grader"]
     R[rule checks<br/>required, order, critical, deductions]
-    N[notes grader<br/>keyword rubric, swappable for AI]
+    N[findings<br/>planted errors caught,<br/>false positives, decoys]
   end
 
   S1 & S2 --> L
@@ -98,14 +101,14 @@ flowchart LR
 
 - **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target.
 - **Apps** (`src/apps`): Identity console, Tickets, Chat and Code review. They are original, generic UIs and never touch state directly.
-- **Grader** (`src/grader`): pure functions over the action log, combined into one structured result object. Notes are graded through an async `gradeNotes(notes, rubric)` interface. The default is a keyword/concept rubric (synonym groups with wildcards and word boundaries); an AI grader can implement the same interface later.
+- **Grader** (`src/grader`): pure, deterministic functions over the action log, combined into one structured result object. Rule checks score the response actions; the findings module scores the planted errors you flagged (`finding.flag` actions), with penalties for false positives and decoys. No network, no AI.
 - **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, authentication method `@odata.type`s, `servicePrincipal.verifiedPublisher`, `oAuth2PermissionGrant.consentType`/`scope`, `authorizationPolicy` permission grant policies, `riskDetection.riskEventType`/`detectionTimingType`, `riskyUser.riskState` and `device.trustType`), so what you practice carries over to real tooling.
 
 ```
 index.html            app shell
 src/engine/           loader, state, actions, timeline, action log, matchers, events
 src/apps/             identity/, tickets/, chat/, codereview/
-src/grader/           rules.js, notesGrader.js, grader.js
+src/grader/           rules.js, findings.js, grader.js
 src/results/          results screen
 src/ui/               DOM helper, shared components, formatting
 scenarios/            index.js (registry) + one module per scenario
@@ -132,7 +135,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 2: OAuth consent phishing (enterprise apps, delegated permission grants, user consent settings)
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
 - [ ] AI teammates: dynamic chat replies behind the scripted-chat interface
-- [ ] AI notes grading: an LLM-backed `gradeNotes()` alongside the keyword rubric
+- [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [ ] Recorded demo GIF, keyboard shortcuts, saved progress
 
 ## Disclaimer

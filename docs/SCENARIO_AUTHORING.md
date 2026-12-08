@@ -240,7 +240,7 @@ Used by `timeline[].on`, `timeline[].unless` and everything in the answer key.
 ```js
 answerKey: {
   passThreshold: 70,
-  weights: { actions: 60, notes: 40 },          // must sum to 100
+  weights: { actions: 60, findings: 40 },       // must sum to 100
 
   // Time to containment = t of the first matching action (from t = 0). Dwell = from compromiseAt.
   containment: { label: 'sessions revoked', action: { type: 'user.revokeSessions', target: VICTIM },
@@ -278,32 +278,41 @@ answerKey: {
   // `unlessPrecededBy` works here too, e.g. deleting an app is only penalized if its permissions weren't reviewed first.
   deductions: [{ id: 'weakened-breakglass', points: 5, match: { … }, message }],
 
-  // Notes rubric. Each concept has groups of synonyms; a group is hit by any one term.
-  // credit = min(1, groupsHit / minGroups). Terms are matched case-insensitively on word
-  // boundaries after normalization (hyphens/slashes become spaces); `*` is a word wildcard.
-  rubric: [
-    { id: 'root-cause', label: 'Root cause: MFA fatigue / push bombing', weight: 20, minGroups: 1,
-      groups: [{ label: 'names the technique', terms: ['mfa fatigue', 'push bomb*', 'prompt bomb*'] }],
-      hint: 'Name the technique…', evidence: { route: '#/identity/users/<id>/signins', label: '…' } },
-    { id: 'evidence', label: 'Attacker IPs and locations', weight: 20, minGroups: 2,
-      groups: [{ label: 'attacker IP', terms: ['203.0.113.47'] }, { label: 'location', terms: ['bucharest', 'singapore'] }] },
+  // Planted errors. The responder catches one by flagging ANY of its targets with "⚑ Flag".
+  // Targets are "kind:id" keys; kinds: signIn, audit, user, authMethod, group, caPolicy,
+  // servicePrincipal, grant, device, riskDetection, consentSettings (id 'authorizationPolicy'),
+  // pr (the PR number), chat (message id = timeline event id), ticketComment (comment id = event id).
+  // Points must sum to weights.findings; the loader checks every target exists.
+  findings: [
+    { id: 'push-bombing', label: 'Push-bombing campaign: 15 denied MFA prompts', points: 5,
+      targets: ['signIn:<id of push 1>', 'signIn:<id of push 2>' /* , … */],
+      evidence: { route: '#/identity/users/<id>/signins', label: 'Per-user sign-ins' },
+      why: 'Fifteen pushes from an unfamiliar host, each with a correct password, are the signature of MFA fatigue.' },
+    { id: 'bad-suggestion', label: 'Teammate suggests the MFA exclusion group', points: 5, targets: ['chat:sam-suggest'] },
   ],
+
+  // Tempting but benign evidence. Flagging a decoy costs its points (default 3);
+  // flagging anything else that is not a planted error costs falsePositivePoints (default 1).
+  decoys: [
+    { id: 'lena-registration', targets: ['audit:<id>'], points: 3, message: 'Lena registered her own new phone: routine.' },
+  ],
+  falsePositivePoints: 1,
 
   modelAnswer: `## Summary … (markdown)`,
 }
 ```
 
-**Scoring:** `actions = weights.actions × max(0, earned − penalties) / possible`, `notes = weights.notes × Σ(weight × credit) / Σweight`, `score = round(actions + notes)`. The verdict is PASS when `score ≥ passThreshold` **and** there are no critical fails.
+**Scoring:** `actions = weights.actions × max(0, earned − penalties) / possible`, `findings = max(0, weights.findings × (caught points − false-positive and decoy points) / total finding points)`, `score = round(actions + findings)`. The verdict is PASS when `score ≥ passThreshold` **and** there are no critical fails. Closure notes are not scored; the results page shows them next to the `modelAnswer`. Grading is deterministic: no network, no AI.
 
-**Notes grader interface:** `grade()` accepts any object with `{ id, async gradeNotes(notes, rubric) → { concepts: [{ id, credit, matchedGroups, missingGroups }] } }`. The keyword rubric is the default. An AI grader can be passed to `gradeRun(engine, { notesGrader })` with no other changes.
+**Writing good planted errors:** every finding should be something an interviewer would expect a strong candidate to point out: the malicious evidence itself, a weak control that enabled it, and bad advice from people in the scenario. List several targets when the same error shows up in more than one place (any of the 15 denied pushes, or the method and its audit entry), and add decoys that look suspicious but have a benign explanation the evidence supports.
 
 ## Checklist for a new scenario
 
 - [ ] `scenarios/<id>.js` default-exports plain data; `npm test` runs the loader against it.
 - [ ] Registered in `scenarios/index.js`.
 - [ ] At least one red herring and one piece of social pressure. The best scenarios test judgment, not just clicking.
-- [ ] Every `required` item and `rubric` concept has an `evidence.route` that lands on the proof.
-- [ ] Your `modelAnswer` scores 100% against your own rubric (see the test in `tests/grader.test.js`).
-- [ ] Tests: a perfect run passes; each critical fail fails; at least one order violation is flagged.
+- [ ] Every `required` item and planted `finding` has an `evidence.route` that lands on the proof, and the briefing doesn't give the errors away.
+- [ ] At least one decoy per scenario, with a benign explanation the evidence supports.
+- [ ] Tests: a perfect run (all errors flagged) scores 100; each critical fail fails; a decoy flag costs points; at least one order violation is flagged.
 - [ ] An end-to-end module in `tools/e2e/scenarios/` with a perfect run and a critical-fail run, registered in `tools/e2e/playtest.mjs`.
 - [ ] Only fictional data and documentation-range IPs.
