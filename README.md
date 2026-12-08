@@ -9,13 +9,19 @@
 <!-- GIF placeholder: record a 30-second run-through and save it as docs/screenshots/demo.gif -->
 <!-- ![Demo](docs/screenshots/demo.gif) -->
 
-| Sign-in logs | Code review |
+| Investigate: a replayed token in the sign-in logs | Flag a planted error, with your reason |
 |---|---|
-| ![Sign-in log detail](docs/screenshots/sign-in-logs.png) | ![Pull request review](docs/screenshots/code-review.png) |
-| **Team chat** | **Results** |
-| ![Chat](docs/screenshots/chat.png) | ![Results](docs/screenshots/results-fail.png) |
+| ![Sign-in log detail showing "MFA requirement satisfied by claim in the token"](docs/screenshots/sign-in-logs.png) | ![Flag dialog on the attacker-registered authenticator](docs/screenshots/flag-dialog.png) |
+| **Review your findings** | **Review the change request** |
+| ![Findings page with eight flagged errors and reasons](docs/screenshots/findings.png) | ![Pull request excluding the victim from MFA](docs/screenshots/code-review.png) |
 | **Enterprise app permissions** (scenario 2) | **Risk detection** (scenario 3) |
-| ![Enterprise application permissions](docs/screenshots/enterprise-app.png) | ![Risk detection detail](docs/screenshots/risk-detection.png) |
+| ![Delegated permission grants for a malicious app](docs/screenshots/enterprise-app.png) | ![Anomalous token risk detection linked to its sign-in](docs/screenshots/risk-detection.png) |
+| **Team chat under pressure** | **Results** |
+| ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![PASS with 100, 8 of 8 errors caught](docs/screenshots/results-pass.png) |
+
+**Debrief:** every planted error, whether you caught it, your reason, and the points, next to the response actions you took.
+
+![Scoring breakdown: required actions and planted errors caught with reasons](docs/screenshots/results-breakdown.png)
 
 ## How to play
 

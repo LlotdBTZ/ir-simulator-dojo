@@ -1,5 +1,19 @@
 // Scenario 1 playtests: a perfect run, and a run that approves the bad PR (and flags a decoy).
 import { flagAllPlanted, flagDecoy, addReasons } from '../flags.mjs';
+
+// Analyst-style reasons entered on the Findings page, matched on each flag's label.
+const REASONS = [
+  ['3:09', 'Push approved after 15 denials from the same IP: the moment of compromise'],
+  ['203.0.113.47', 'One of 15 denied pushes from one Bucharest IP overnight: MFA fatigue'],
+  ['User registered security info', 'Pixel 7 authenticator registered from the attacker IP at 03:14: persistence'],
+  ['SharePoint', 'Attacker reading the Finance SharePoint site from Singapore: data access'],
+  ['198.51.100.23', 'Singapore 21 min after Bucharest, MFA done on the Pixel 7: impossible travel'],
+  ['CA004', 'Would have blocked the high-risk Singapore sign-in, but it is report-only'],
+  ['PR #214', 'Removes MFA from a compromised account, with no CAB reference'],
+  ['Chat', 'Pressure to weaken MFA on the account under attack'],
+];
+const reasonFor = (label) => REASONS.find(([match]) => label.includes(match))?.[1] ?? `Suspicious: ${label.slice(0, 80)}`;
+
 const NOTES = `Summary: confirmed account compromise of Marisol Ortega via MFA fatigue / push bombing. The attacker already had her password.
 
 Evidence: 15 push prompts from 203.0.113.47 (Bucharest, RO) were denied or unanswered between 01:58 and 03:06, then one was approved at 03:09. At 03:14 the audit log shows "User registered security info": a new Authenticator on a Pixel 7 registered from the attacker IP (persistence). At 03:31 a sign-in from 198.51.100.23 (Singapore), impossible travel, high risk, MFA satisfied by the Pixel 7.
@@ -57,7 +71,7 @@ async function play(b, shot, { approvePr }) {
 
   // Flag every planted error (and, in the critical run, a decoy)
   await flagAllPlanted(b);
-  await addReasons(b);
+  await addReasons(b, reasonFor);
   if (approvePr) await flagDecoy(b, 'lena-registration');
   await b.run(`await click('nav-findings');`);
   await shot('findings');

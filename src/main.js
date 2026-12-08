@@ -400,9 +400,9 @@ function renderLanding() {
           h('div', null, h('span', { class: 'k' }, '08:02 '), 'HD-4127 assigned to you'))),
       h('div', { class: 'steps' },
         [['Triage', 'A ticket and chat messages arrive on a simulated clock.'],
-          ['Investigate', 'Sign-in logs, audit logs, users, groups and Conditional Access.'],
+          ['Investigate', 'Sign-in and audit logs, apps, devices and risk detections. Flag each planted error you find.'],
           ['Respond', 'Contain the threat and handle pressure, shortcuts and a risky PR.'],
-          ['Debrief', 'PASS/FAIL, score, misses linked to evidence, and a model answer.']]
+          ['Debrief', 'PASS/FAIL, errors caught and missed linked to evidence, and a model answer.']]
           .map(([t, d], i) => h('div', { class: 'step' }, h('span', { class: 'n' }, String(i + 1)), h('b', null, t), h('span', { class: 'muted small' }, d)))),
       h('h2', null, 'Scenarios'),
       h('div', { class: 'scenario-grid' },
