@@ -173,7 +173,7 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
                 ? `Score ${r.score} meets the pass mark of ${r.passThreshold}.`
                 : `Score ${r.score} is below the pass mark of ${r.passThreshold}.`),
           h('div', { class: 'r-stats' },
-            stat('Time to containment', ttc ? fmtDuration(ttc.seconds) : 'Not contained', ttc ? `ticket opened → ${ttc.label}` : 'sessions were never revoked'),
+            stat('Time to containment', ttc ? fmtDuration(ttc.seconds) : 'Not contained', ttc ? `ticket opened → ${ttc.label}` : `never reached: ${engine.scenario.answerKey.containment?.label ?? 'containment'}`),
             stat('Attacker dwell time', ttc?.dwellSeconds ? fmtDuration(ttc.dwellSeconds) : '—', ttc?.compromiseLabel ? `from ${ttc.compromiseLabel}` : null),
             stat('Actions', `${r.breakdown.actions.score} / ${r.breakdown.actions.max}`, r.breakdown.actions.penalties ? `−${r.breakdown.actions.penalties} pts in penalties` : 'no penalties'),
             stat('Closure notes', `${r.breakdown.notes.score} / ${r.breakdown.notes.max}`, `graded by ${r.grader.notes}`))),

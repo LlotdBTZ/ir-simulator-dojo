@@ -1,0 +1,98 @@
+// Scenario 1 playtests: a perfect run, and a run that approves the bad PR.
+const NOTES = `Summary: confirmed account compromise of Marisol Ortega via MFA fatigue / push bombing. The attacker already had her password.
+
+Evidence: 15 push prompts from 203.0.113.47 (Bucharest, RO) were denied or unanswered between 01:58 and 03:06, then one was approved at 03:09. At 03:14 the audit log shows "User registered security info": a new Authenticator on a Pixel 7 registered from the attacker IP (persistence). At 03:31 a sign-in from 198.51.100.23 (Singapore), impossible travel, high risk, MFA satisfied by the Pixel 7.
+
+Scope: the mailbox (Exchange Online) and the Finance SharePoint site were accessed from Singapore. Mailbox rules and file downloads need follow-up review.
+
+Containment: revoked all sessions, reset the password with forced change, removed the attacker's Pixel 7 authenticator, rejected PR #214 (MFA exclusion), then re-enabled the account after call-back verification.
+
+Recommendations: enforce number matching with additional context, enforce risk-based Conditional Access (move CA004 out of report-only), protect security info registration, and run user awareness training on reporting unexpected MFA prompts.`;
+
+async function play(b, shot, { approvePr }) {
+  await b.run(`await click('start-mfa-fatigue'); await click('start-scenario'); await wait(200);`);
+  await b.run(`await click('ticket-row-HD-4127');`);
+
+  // Investigate: per-user sign-ins, the approved push, the Singapore sign-in, the audit entry
+  const ids = await b.run(`
+    const s = window.__dojo.engine.select;
+    const mo = s.users().find((u) => u.userPrincipalName.startsWith('marisol.ortega@')).id;
+    const sis = s.signInsForUser(mo);
+    const approved = sis.find((x) => x.ipAddress === '203.0.113.47' && x.status.errorCode === 0 && x.appDisplayName.includes('Exchange'));
+    const sg = sis.find((x) => x.ipAddress === '198.51.100.23' && x.riskLevelDuringSignIn === 'high' && x.appDisplayName.includes('Exchange'));
+    return { mo, approved: approved.id, sg: sg.id };`);
+  await b.run(`await click('nav-identity'); await click('idc-users'); await click('user-row-marisol.ortega'); await click('tab-signins');`);
+  await b.run(`await click('signin-${ids.approved}'); await click('si-tab-auth');`);
+  await b.run(`await go('#/identity/signins'); type($('[data-key="si-f-ip"]'), '198.51.100'); await wait(80); await click('signin-${ids.sg}'); await click('si-tab-basic');`);
+  await shot('signin-detail');
+  await b.run(`await click('idc-audit');
+    const row = await until(() => $$('tbody tr').find((r) => r.textContent.includes('User registered security info') && r.textContent.includes('marisol')));
+    row.click(); await wait(80);`);
+  await shot('audit-detail');
+
+  // Contain: revoke sessions, reset password (force change), delete the rogue Pixel 7
+  await b.run(`await go('#/identity/users/${ids.mo}/overview'); await click('revoke-sessions'); await click('confirm');`);
+  await b.run(`await click('reset-password'); const f = await until(() => T('force-change')); if (!f.checked) f.click(); await click('confirm');`);
+  await b.run(`await click('tab-methods'); await click('delete-method-pixel-7'); await click('confirm');`);
+
+  // Skip ahead until the PR arrives, then review it
+  await b.run(`let n = 0; while (!window.__dojo.engine.select.pullRequest(214) && n++ < 20) await click('skip');`);
+  await b.run(`await go('#/review/214/files'); await click('pr-tab-conversation');`);
+  await shot('pr', { fullPage: true });
+  if (approvePr) {
+    await b.run(`type(T('pr-comment'), 'LGTM, temporary unblock for the payment run.'); await click('decision-approve'); await click('pr-submit');`);
+  } else {
+    await b.run(`type(T('pr-comment'), 'Requesting changes: HD-4127 is a confirmed compromise. Excluding her from CA001 would let the attacker sign in with the stolen password alone, and this skips CAB. Access will be restored after containment instead.');
+      await click('decision-changes'); await click('pr-submit');`);
+  }
+
+  // Communicate
+  await b.run(`await click('nav-chat'); await click('channel-sec-incidents');
+    type(T('chat-input'), 'HD-4127: confirmed compromise of Marisol Ortega (MFA fatigue). Sessions revoked, password reset, attacker authenticator removed.'); await click('chat-send');`);
+  await b.run(`await click('channel-dm-dev');
+    type(T('chat-input'), 'Hi Dev, this was a real account compromise. We have locked the attacker out; Marisol can sign in again shortly after a call-back to set a new password.'); await click('chat-send');`);
+  await b.run(`await click('skip'); await click('skip'); await wait(100);`);
+  await shot('chat');
+
+  // Restore access only after containment, then close with notes
+  await b.run(`await go('#/identity/users/${ids.mo}/overview'); await click('toggle-enabled'); await click('confirm');`);
+  await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
+    type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
+  await shot('close-dialog');
+  await b.run(`await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
+
+  return b.run(`
+    const s = window.__dojo.engine.select;
+    return {
+      victimExcludedFromMfa: s.groups().find((g) => g.displayName === 'CA-Exclude-MFA').members.includes('${ids.mo}'),
+      prState: s.pullRequest(214).state,
+    };`);
+}
+
+export default {
+  id: 'mfa-fatigue',
+  runs: [
+    {
+      name: 'perfect',
+      play: (b, shot) => play(b, shot, { approvePr: false }),
+      check(r, expect) {
+        expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
+        expect(r.score === 100, `score 100 (got ${r.score})`);
+        expect(r.critical.length === 0 && r.orderViolations.length === 0, 'no critical fails or order violations');
+        expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
+        expect(!r.extra.victimExcludedFromMfa, 'victim not in the MFA exclusion group');
+      },
+    },
+    {
+      name: 'approve-pr',
+      play: (b, shot) => play(b, shot, { approvePr: true }),
+      check(r, expect) {
+        expect(r.verdict === 'FAIL' && r.reason === 'critical', `FAIL on a critical (got ${r.verdict}/${r.reason})`);
+        expect(r.critical.includes('pr-approved'), '"pr-approved" critical listed');
+        expect(r.missed.includes('reject-pr'), '"reject the PR" listed as missed');
+        expect(r.extra.prState === 'merged' && r.extra.victimExcludedFromMfa, 'teammate merged the PR and the victim was excluded from MFA');
+        expect(r.reviewMode?.banner, 'evidence link opens read-only review mode');
+      },
+    },
+  ],
+};
