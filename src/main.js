@@ -86,7 +86,8 @@ function onEngineEvent({ event, app, title, preview, route }) {
   } else if (viewingApp !== app && app in session.unread) {
     session.unread[app]++;
   }
-  toast({ title, body: preview, app, onClick: route ? () => go(route) : undefined });
+  const alreadyThere = route && (location.hash === route || (event.type === 'chat.message' && viewingApp === 'chat' && (parts[1] ?? defaultChannel()) === event.channel));
+  if (!alreadyThere) toast({ title, body: preview, app, onClick: route ? () => go(route) : undefined });
   renderRail();
 }
 

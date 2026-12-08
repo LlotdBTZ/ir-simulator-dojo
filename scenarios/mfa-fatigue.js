@@ -548,7 +548,7 @@ const existingTickets = [
 ];
 
 const PR_NUMBER = 214;
-const prDiff = `@@ -1,8 +1,10 @@
+const prDiff = `@@ -1,6 +1,8 @@
  # Members of CA-Exclude-MFA, which is excluded from CA001 (require MFA for all users).
  # Policy: break-glass and CAB-approved service accounts ONLY. Changes need a CAB reference.
  ca_mfa_exclusion_members = {
@@ -557,7 +557,7 @@ const prDiff = `@@ -1,8 +1,10 @@
 +  # TEMP: HD-4127 unblock for finance payment run, remove afterwards
 +  marisol_ortega      = "${U.mo}"
  }
- `;
+`;
 
 const prPlan = `Terraform will perform the following actions:
 
