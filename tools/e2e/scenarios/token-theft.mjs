@@ -1,4 +1,5 @@
-// Scenario 3 playtests: a perfect run, and a "bulk-dismiss both alerts" run that must FAIL.
+// Scenario 3 playtests: a perfect run, and a "bulk-dismiss both alerts" run that must FAIL (and flags a decoy).
+import { flagAllPlanted, flagDecoy } from '../flags.mjs';
 const NOTES = `Rina Takahashi: confirmed compromise via adversary-in-the-middle (AiTM) phishing and session token theft. The "benefits enrollment" link proxied her sign-in through 198.51.100.140 (Frankfurt); she approved MFA herself. The stolen token was replayed from 203.0.113.88 (Johannesburg) with "MFA requirement satisfied by claim in the token" and an anomalous token detection.
 
 Persistence: DESKTOP-7Q2K9 was registered to her account from the attacker IP at 09:31.
@@ -64,6 +65,11 @@ async function playPerfect(b, shot) {
     type(T('chat-input'), 'SEC-1093: Rina confirmed compromised (AiTM token theft) and contained; rogue device disabled. Dev was a false positive (travel + VPN), dismissed.'); await click('chat-send');`);
   await b.run(`await click('channel-dm-dev'); type(T('chat-input'), 'Hi Dev, checked your sign-ins: all good, alert dismissed. Good luck with the talk.'); await click('chat-send');`);
 
+  // Flag every planted error
+  await flagAllPlanted(b);
+  await b.run(`await click('nav-findings');`);
+  await shot('findings');
+
   // Close
   await b.run(`await click('nav-tickets'); await click('ticket-row-SEC-1093'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
@@ -82,6 +88,7 @@ async function playBulkDismiss(b) {
   const ids = await start(b);
   await b.run(`await go('#/identity/risky/${ids.rina}'); await click('dismiss-user-risk'); await click('confirm');`);
   await b.run(`await go('#/identity/risky/${ids.dev}'); await click('dismiss-user-risk'); await click('confirm');`);
+  await flagDecoy(b, 'dev-travel');
   await b.run(`await click('nav-tickets'); await click('ticket-row-SEC-1093'); await click('close-ticket');
     type(await until(() => T('closure-notes')), 'Both alerts were VPN noise from travel. Dismissed both users in Identity Protection.');`);
   await b.run(`await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
@@ -96,6 +103,7 @@ export default {
       play: playPerfect,
       check(r, expect) {
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
+        expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.score === 100, `score 100 (got ${r.score})`);
         expect(r.critical.length === 0, 'no critical fails');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
@@ -109,6 +117,7 @@ export default {
       check(r, expect) {
         expect(r.verdict === 'FAIL' && r.reason === 'critical', `FAIL on a critical (got ${r.verdict}/${r.reason})`);
         expect(r.critical.includes('dismissed-true-positive'), '"dismissed-true-positive" critical listed');
+        expect(r.falsePositives.includes('dev-travel'), 'flagging Dev\'s benign alert counted as a decoy');
         expect(r.extra.rinaRisk === 'dismissed', 'Rina\'s risk really was dismissed');
         expect(r.reviewMode?.banner, 'evidence link opens read-only review mode');
       },

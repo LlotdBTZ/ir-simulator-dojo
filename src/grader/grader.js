@@ -44,8 +44,8 @@ export function grade({ answerKey: ak, log, notes = '', startIso, meta = {} }) {
   if (orderRulesTriggered && !order.length && !critical.length) strengths.push('Correct order of operations: access restored only after containment');
 
   const misses = [
-    ...findings.findings.filter((f) => !f.caught).map((f) => ({ kind: 'finding', id: f.id, label: `Missed error: ${f.label}`, detail: f.why, evidence: f.evidence })),
-    ...findings.falsePositives.map((f) => ({ kind: 'false-positive', id: f.key, label: `False positive: ${f.label}`, detail: `${f.message} (−${f.points})`, evidence: null })),
+    ...findings.findings.filter((f) => !f.caught).map((f) => ({ kind: 'finding', id: f.id, label: f.label, detail: f.why, evidence: f.evidence })),
+    ...findings.falsePositives.map((f) => ({ kind: 'false-positive', id: f.key, label: f.label, detail: `${f.message} (−${f.points})`, evidence: null })),
     ...required.filter((r) => !r.done).map((r) => ({ kind: 'action', id: r.id, label: r.label, detail: r.why, evidence: r.evidence })),
     ...order.map((o) => ({ kind: 'order', id: o.id, label: 'Order of operations', detail: o.message, evidence: o.evidence })),
   ];

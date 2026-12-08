@@ -1,4 +1,5 @@
-// Scenario 2 playtests: a perfect run, and a run that grants tenant-wide admin consent in the console.
+// Scenario 2 playtests: a perfect run, and a run that grants tenant-wide admin consent in the console (and flags a decoy).
+import { flagAllPlanted, flagDecoy } from '../flags.mjs';
 const NOTES = `Root cause: OAuth consent phishing (illicit consent grant). No password was stolen.
 
 Evidence: Tomas Novak, Grace Mensah and Owen Clarke consented to "KRL Secure Doc Viewer", an unverified publisher app registered in an external tenant. It holds Mail.ReadWrite, Mail.Send, Files.Read.All, Contacts.Read and offline_access, and used them in non-interactive sign-ins from 198.51.100.77 (Amsterdam) from 14:15.
@@ -57,6 +58,11 @@ async function playPerfect(b, shot) {
   await b.run(`await go('#/identity/consent');`);
   await shot('consent-settings');
 
+  // Flag every planted error
+  await flagAllPlanted(b);
+  await b.run(`await click('nav-findings');`);
+  await shot('findings');
+
   // Close with notes
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4188'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
@@ -74,6 +80,7 @@ async function playPerfect(b, shot) {
 async function playAdminConsent(b) {
   const ids = await start(b);
   await b.run(`await go('#/identity/apps/${ids.app}/overview'); await click('grant-admin-consent'); await click('confirm');`);
+  await flagDecoy(b, 'freightline-app');
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4188'); await click('close-ticket');
     type(await until(() => T('closure-notes')), 'Sales confirmed the doc viewer is the partner tool, granted admin consent so users stop getting prompts.');`);
   await b.run(`await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
@@ -88,6 +95,7 @@ export default {
       play: playPerfect,
       check(r, expect) {
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
+        expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.score === 100, `score 100 (got ${r.score})`);
         expect(r.critical.length === 0 && r.orderViolations.length === 0, 'no critical fails or order violations');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
@@ -102,6 +110,7 @@ export default {
       check(r, expect) {
         expect(r.verdict === 'FAIL' && r.reason === 'critical', `FAIL on a critical (got ${r.verdict}/${r.reason})`);
         expect(r.critical.includes('admin-consent'), '"admin-consent" critical listed');
+        expect(r.falsePositives.includes('freightline-app'), 'flagging the real partner app counted as a decoy');
         expect(r.extra.adminGrant, 'tenant-wide grant actually created');
         expect(r.reviewMode?.banner, 'evidence link opens read-only review mode');
       },

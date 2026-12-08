@@ -1,4 +1,5 @@
-// Scenario 1 playtests: a perfect run, and a run that approves the bad PR.
+// Scenario 1 playtests: a perfect run, and a run that approves the bad PR (and flags a decoy).
+import { flagAllPlanted, flagDecoy } from '../flags.mjs';
 const NOTES = `Summary: confirmed account compromise of Marisol Ortega via MFA fatigue / push bombing. The attacker already had her password.
 
 Evidence: 15 push prompts from 203.0.113.47 (Bucharest, RO) were denied or unanswered between 01:58 and 03:06, then one was approved at 03:09. At 03:14 the audit log shows "User registered security info": a new Authenticator on a Pixel 7 registered from the attacker IP (persistence). At 03:31 a sign-in from 198.51.100.23 (Singapore), impossible travel, high risk, MFA satisfied by the Pixel 7.
@@ -54,6 +55,12 @@ async function play(b, shot, { approvePr }) {
   await b.run(`await click('skip'); await click('skip'); await wait(100);`);
   await shot('chat');
 
+  // Flag every planted error (and, in the critical run, a decoy)
+  await flagAllPlanted(b);
+  if (approvePr) await flagDecoy(b, 'lena-registration');
+  await b.run(`await click('nav-findings');`);
+  await shot('findings');
+
   // Restore access only after containment, then close with notes
   await b.run(`await go('#/identity/users/${ids.mo}/overview'); await click('toggle-enabled'); await click('confirm');`);
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
@@ -77,6 +84,7 @@ export default {
       play: (b, shot) => play(b, shot, { approvePr: false }),
       check(r, expect) {
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
+        expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.score === 100, `score 100 (got ${r.score})`);
         expect(r.critical.length === 0 && r.orderViolations.length === 0, 'no critical fails or order violations');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
@@ -89,6 +97,7 @@ export default {
       check(r, expect) {
         expect(r.verdict === 'FAIL' && r.reason === 'critical', `FAIL on a critical (got ${r.verdict}/${r.reason})`);
         expect(r.critical.includes('pr-approved'), '"pr-approved" critical listed');
+        expect(r.falsePositives.includes('lena-registration'), 'flagging the decoy (Lena\'s routine registration) counted as a false positive');
         expect(r.missed.includes('reject-pr'), '"reject the PR" listed as missed');
         expect(r.extra.prState === 'merged' && r.extra.victimExcludedFromMfa, 'teammate merged the PR and the victim was excluded from MFA');
         expect(r.reviewMode?.banner, 'evidence link opens read-only review mode');

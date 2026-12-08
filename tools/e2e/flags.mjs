@@ -1,0 +1,44 @@
+// Shared playtest helpers for flagging evidence through the UI.
+// Navigation uses the app's own routeForFlag() (the Findings page links), then clicks the Flag toggle.
+
+/** Flag one piece of evidence by its "kind:id" key. */
+export async function flagKey(b, key) {
+  await b.run(`
+    const [kind, ...rest] = ${JSON.stringify(key)}.split(':');
+    const id = rest.join(':');
+    const { routeForFlag } = await import(new URL('src/apps/findings.js', location.href).href);
+    await go(routeForFlag({ select: window.__dojo.engine.select }, { kind, id }));
+    await wait(100);
+    if (!window.__dojo.engine.select.isFlagged(kind, id)) await click('flag-' + kind + '-' + id);`);
+}
+
+/**
+ * Flag one target of every planted error in the running scenario. For each error it picks the first
+ * target that still exists in the world (a revoked grant, for example, can no longer be opened).
+ */
+export async function flagAllPlanted(b) {
+  const keys = await b.run(`
+    const s = window.__dojo.engine.select;
+    const exists = (kind, id) => {
+      switch (kind) {
+        case 'grant': return s.grants().some((g) => g.id === id);
+        case 'servicePrincipal': return !!s.servicePrincipal(id);
+        case 'device': return !!s.device(id);
+        case 'pr': return !!s.pullRequest(id);
+        case 'chat': return s.allMessages().some((m) => m.id === id);
+        case 'ticketComment': return s.tickets().some((t) => t.comments.some((c) => c.id === id));
+        case 'authMethod': return s.users().some((u) => u.authenticationMethods.some((m) => m.id === id));
+        default: return true;
+      }
+    };
+    return window.__dojo.engine.scenario.answerKey.findings.map((f) =>
+      f.targets.find((t) => { const [k, ...r] = t.split(':'); return exists(k, r.join(':')); }) ?? f.targets[0]);`);
+  for (const key of keys) await flagKey(b, key);
+  return keys.length;
+}
+
+/** Flag one target of a scenario decoy (tempting but benign evidence) by decoy id. */
+export async function flagDecoy(b, decoyId) {
+  const key = await b.run(`return window.__dojo.engine.scenario.answerKey.decoys.find((d) => d.id === ${JSON.stringify(decoyId)}).targets[0];`);
+  await flagKey(b, key);
+}
