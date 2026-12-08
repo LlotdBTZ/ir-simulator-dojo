@@ -1,0 +1,17 @@
+# Keeps the SHA-pinned GitHub Actions in .github/workflows up to date.
+# Dependabot updates the commit SHA and the trailing "# vX.Y.Z" comment together, and every
+# update PR runs the full CI (unit tests + end-to-end playtest) before it can be merged.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # One PR per week for all action updates, instead of one PR per action.
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    open-pull-requests-limit: 5
