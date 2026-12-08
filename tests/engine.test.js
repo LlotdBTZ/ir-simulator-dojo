@@ -111,3 +111,56 @@ test('matchers: payload subset, minLength, anyOf and allOf completion time', () 
 test('createEngine rejects modules that fail validation', () => {
   assert.throws(() => createEngine({ id: 'x' }), ScenarioError);
 });
+
+// ---------------- Enterprise applications and consent ----------------
+function appScenario() {
+  const scn = miniScenario();
+  scn.seed.servicePrincipals = [
+    { id: 'sp-bad', appId: 'app-bad', displayName: 'Bad App', verifiedPublisher: null, requestedScopes: ['Mail.Read', 'Mail.Send'] },
+    { id: 'sp-graph', appId: 'graph', displayName: 'Graph API' },
+  ];
+  scn.seed.oauth2PermissionGrants = [
+    { id: 'grant-1', clientId: 'sp-bad', consentType: 'Principal', principalId: 'u1', resourceId: 'sp-graph', scope: 'Mail.Read offline_access' },
+  ];
+  return scn;
+}
+
+test('disabling an enterprise app is logged and audited', () => {
+  const engine = play(appScenario(), [['servicePrincipal.setAccountEnabled', { servicePrincipalId: 'sp-bad', enabled: false }]]);
+  assert.equal(engine.select.servicePrincipal('sp-bad').accountEnabled, false);
+  assert.equal(engine.log[0].target, 'sp-bad');
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'Update service principal');
+});
+
+test('revoking a delegated permission grant removes it', () => {
+  const engine = play(appScenario(), [['oauth2Grant.delete', { grantId: 'grant-1' }]]);
+  assert.deepEqual(engine.select.grantsFor('sp-bad'), []);
+  assert.equal(engine.log[0].target, 'grant-1');
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'Remove delegated permission grant');
+  assert.throws(() => engine.dispatch('oauth2Grant.delete', { grantId: 'grant-1' }), /Unknown permission grant/);
+});
+
+test('admin consent creates one tenant-wide (AllPrincipals) grant', () => {
+  const engine = play(appScenario(), [['servicePrincipal.grantAdminConsent', { servicePrincipalId: 'sp-bad' }]]);
+  const all = engine.select.grantsFor('sp-bad').filter((g) => g.consentType === 'AllPrincipals');
+  assert.equal(all.length, 1);
+  assert.equal(all[0].resourceId, 'sp-graph');
+  assert.match(all[0].scope, /Mail\.Send/);
+  assert.throws(() => engine.dispatch('servicePrincipal.grantAdminConsent', { servicePrincipalId: 'sp-bad' }), /already been granted/);
+});
+
+test('deleting an enterprise app also removes its grants', () => {
+  const engine = play(appScenario(), [['servicePrincipal.delete', { servicePrincipalId: 'sp-bad' }]]);
+  assert.equal(engine.select.servicePrincipal('sp-bad'), undefined);
+  assert.deepEqual(engine.select.grants(), []);
+});
+
+test('user consent policy changes, directly or through a merged PR effect', () => {
+  const scn = appScenario();
+  assert.equal(play(scn).select.consentPolicy(), 'all');
+  assert.equal(play(scn, [['tenant.setUserConsent', { policy: 'none' }]]).select.consentPolicy(), 'none');
+  scn.timeline.push({ at: 5, type: 'pr.open', pr: { number: 9, title: 'harden', author: 'p-boss', effects: [{ type: 'tenant.setUserConsent', policy: 'verifiedLow' }] } });
+  const engine = play(scn, [{ advance: 5 }, ['pr.merge', { number: 9 }]]);
+  assert.equal(engine.select.consentPolicy(), 'verifiedLow');
+  assert.throws(() => engine.dispatch('tenant.setUserConsent', { policy: 'whatever' }), /Unknown consent policy/);
+});

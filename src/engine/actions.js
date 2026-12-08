@@ -3,6 +3,8 @@
 // real service would, and returns { target } so the action log records what was acted on.
 // Scenarios never add handlers. They compose these generic actions through data.
 
+import { CONSENT_POLICIES } from './state.js';
+
 export class ActionError extends Error {}
 
 const need = (cond, msg) => {
@@ -34,6 +36,11 @@ function getPr(world, number) {
   need(p, `Unknown pull request: #${number}`);
   return p;
 }
+function getSp(world, id) {
+  const sp = world.servicePrincipals.find((x) => x.id === id);
+  need(sp, `Unknown enterprise application: ${id}`);
+  return sp;
+}
 function getChannel(world, id) {
   const c = world.chat.channels.find((x) => x.id === id);
   need(c, `Unknown channel: ${id}`);
@@ -44,6 +51,7 @@ const userTarget = (u, modifiedProperties = []) => ({
   id: u.id, displayName: u.displayName, type: 'User', userPrincipalName: u.userPrincipalName, modifiedProperties,
 });
 const groupTarget = (g) => ({ id: g.id, displayName: g.displayName, type: 'Group', modifiedProperties: [] });
+const spTarget = (sp, modifiedProperties = []) => ({ id: sp.id, displayName: sp.displayName, type: 'ServicePrincipal', modifiedProperties });
 const policyTarget = (p, modifiedProperties = []) => ({ id: p.id, displayName: p.displayName, type: 'Policy', modifiedProperties });
 
 function ensureExclusions(policy) {
@@ -189,6 +197,89 @@ export const handlers = {
       targetResources: [policyTarget(pol, [{ displayName: 'ConditionalAccessPolicy', oldValue: `exclude ${p.userId ? 'user' : 'group'} ${p.userId ?? p.groupId}`, newValue: '' }])],
     });
     return { target: pol.id };
+  },
+
+  // ---------------- Enterprise applications and consent ----------------
+  'servicePrincipal.setAccountEnabled'(world, p, ctx) {
+    const sp = getSp(world, p.servicePrincipalId);
+    need(typeof p.enabled === 'boolean', 'enabled must be true or false');
+    const old = sp.accountEnabled;
+    sp.accountEnabled = p.enabled;
+    ctx.audit({
+      activityDisplayName: 'Update service principal',
+      category: 'ApplicationManagement',
+      operationType: 'Update',
+      targetResources: [spTarget(sp, [{ displayName: 'AccountEnabled', oldValue: `[${old}]`, newValue: `[${p.enabled}]` }])],
+    });
+    return { target: sp.id };
+  },
+
+  'servicePrincipal.delete'(world, p, ctx) {
+    const sp = getSp(world, p.servicePrincipalId);
+    world.servicePrincipals = world.servicePrincipals.filter((x) => x.id !== sp.id);
+    // Deleting the service principal removes the delegated grants issued to it.
+    world.oauth2PermissionGrants = world.oauth2PermissionGrants.filter((g) => g.clientId !== sp.id);
+    (world.deletedServicePrincipals ??= []).push(sp);
+    ctx.audit({
+      activityDisplayName: 'Remove service principal',
+      category: 'ApplicationManagement',
+      operationType: 'Delete',
+      targetResources: [spTarget(sp)],
+    });
+    return { target: sp.id };
+  },
+
+  'servicePrincipal.grantAdminConsent'(world, p, ctx) {
+    const sp = getSp(world, p.servicePrincipalId);
+    need(!world.oauth2PermissionGrants.some((g) => g.clientId === sp.id && g.consentType === 'AllPrincipals'), 'Admin consent has already been granted for this application');
+    const existing = world.oauth2PermissionGrants.filter((g) => g.clientId === sp.id);
+    const scope = [...new Set([...(sp.requestedScopes ?? []), ...existing.flatMap((g) => g.scope.split(' '))])].join(' ');
+    const resourceId = existing[0]?.resourceId ?? p.resourceId ?? null;
+    world.oauth2PermissionGrants.push({ id: ctx.nextId('grant'), clientId: sp.id, consentType: 'AllPrincipals', principalId: null, resourceId, scope });
+    ctx.audit({
+      activityDisplayName: 'Consent to application',
+      category: 'ApplicationManagement',
+      operationType: 'Assign',
+      targetResources: [spTarget(sp, [{ displayName: 'ConsentAction.Permissions', oldValue: '', newValue: `[ConsentType: AllPrincipals, Scope: ${scope}]` }])],
+      additionalDetails: [{ key: 'ConsentType', value: 'AllPrincipals' }],
+    });
+    return { target: sp.id };
+  },
+
+  'oauth2Grant.delete'(world, p, ctx) {
+    const g = world.oauth2PermissionGrants.find((x) => x.id === p.grantId);
+    need(g, `Unknown permission grant: ${p.grantId}`);
+    world.oauth2PermissionGrants = world.oauth2PermissionGrants.filter((x) => x.id !== g.id);
+    const sp = world.servicePrincipals.find((x) => x.id === g.clientId);
+    const user = world.users.find((u) => u.id === g.principalId);
+    ctx.audit({
+      activityDisplayName: 'Remove delegated permission grant',
+      category: 'ApplicationManagement',
+      operationType: 'Unassign',
+      targetResources: [
+        sp ? spTarget(sp, [{ displayName: 'DelegatedPermissionGrant.Scope', oldValue: g.scope, newValue: '' }]) : { id: g.clientId, displayName: g.clientId, type: 'ServicePrincipal', modifiedProperties: [] },
+        ...(user ? [userTarget(user)] : []),
+      ],
+      additionalDetails: [{ key: 'ConsentType', value: g.consentType }],
+    });
+    return { target: g.id };
+  },
+
+  'tenant.setUserConsent'(world, p, ctx) {
+    need(p.policy in CONSENT_POLICIES, `Unknown consent policy: ${p.policy}`);
+    const perms = world.authorizationPolicy.defaultUserRolePermissions;
+    const old = perms.permissionGrantPoliciesAssigned;
+    perms.permissionGrantPoliciesAssigned = [...CONSENT_POLICIES[p.policy]];
+    ctx.audit({
+      activityDisplayName: 'Update authorization policy',
+      category: 'Policy',
+      operationType: 'Update',
+      targetResources: [{
+        id: world.authorizationPolicy.id, displayName: world.authorizationPolicy.displayName, type: 'Policy',
+        modifiedProperties: [{ displayName: 'PermissionGrantPoliciesAssigned', oldValue: JSON.stringify(old), newValue: JSON.stringify(perms.permissionGrantPoliciesAssigned) }],
+      }],
+    });
+    return { target: world.authorizationPolicy.id };
   },
 
   // ---------------- Tickets ----------------

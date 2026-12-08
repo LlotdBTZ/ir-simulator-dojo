@@ -20,7 +20,30 @@ export function createWorld(seed) {
       messages: s.chat?.messages ?? [],
     },
     pullRequests: (s.pullRequests ?? []).map((p) => ({ comments: [], reviews: [], ...p })),
+    // Enterprise applications (microsoft.graph.servicePrincipal) and delegated consent
+    // (microsoft.graph.oAuth2PermissionGrant), plus the tenant's user-consent setting
+    // (microsoft.graph.authorizationPolicy).
+    servicePrincipals: (s.servicePrincipals ?? []).map((sp) => ({ accountEnabled: true, replyUrls: [], tags: [], ...sp })),
+    oauth2PermissionGrants: s.oauth2PermissionGrants ?? [],
+    authorizationPolicy: s.authorizationPolicy ?? {
+      id: 'authorizationPolicy',
+      displayName: 'Authorization Policy',
+      defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] },
+    },
   };
+}
+
+/** Graph permission grant policy ids for each user-consent option in the console. */
+export const CONSENT_POLICIES = {
+  all: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'],
+  verifiedLow: ['ManagePermissionGrantsForSelf.microsoft-user-default-low'],
+  none: [],
+};
+export function consentPolicyKey(policy) {
+  const assigned = policy?.defaultUserRolePermissions?.permissionGrantPoliciesAssigned ?? [];
+  if (assigned.some((p) => p.endsWith('microsoft-user-default-legacy'))) return 'all';
+  if (assigned.some((p) => p.endsWith('microsoft-user-default-low'))) return 'verifiedLow';
+  return 'none';
 }
 
 const copy = (v) => (v === undefined ? undefined : structuredClone(v));
@@ -29,6 +52,7 @@ export function createSelectors(world) {
   const findUser = (id) => world.users.find((u) => u.id === id);
   const findGroup = (id) => world.groups.find((g) => g.id === id);
   const findPerson = (id) => world.people.find((p) => p.id === id);
+  const findSp = (id) => world.servicePrincipals.find((sp) => sp.id === id || sp.appId === id);
 
   return {
     org: () => copy(world.org),
@@ -62,11 +86,19 @@ export function createSelectors(world) {
     pullRequests: () => copy(world.pullRequests),
     pullRequest: (number) => copy(world.pullRequests.find((p) => String(p.number) === String(number))),
 
+    servicePrincipals: () => copy(world.servicePrincipals),
+    servicePrincipal: (id) => copy(findSp(id)),
+    grants: () => copy(world.oauth2PermissionGrants),
+    grantsFor: (spId) => copy(world.oauth2PermissionGrants.filter((g) => g.clientId === spId)),
+    grantsForUser: (userId) => copy(world.oauth2PermissionGrants.filter((g) => g.principalId === userId)),
+    authorizationPolicy: () => copy(world.authorizationPolicy),
+    consentPolicy: () => consentPolicyKey(world.authorizationPolicy),
+
     /** Resolve any directory object or persona id to a display name. */
     nameOf(id) {
       if (id === world.responder.id || id === 'responder') return world.responder.displayName;
       if (id === 'All') return 'All users';
-      return findUser(id)?.displayName ?? findGroup(id)?.displayName ?? findPerson(id)?.displayName ?? id;
+      return findUser(id)?.displayName ?? findGroup(id)?.displayName ?? findSp(id)?.displayName ?? findPerson(id)?.displayName ?? id;
     },
   };
 }
