@@ -1,6 +1,6 @@
 # Scenario authoring guide
 
-A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js` and `scenarios/oauth-consent-phishing.js` are the reference implementations.
+A scenario is a single ES module in `/scenarios` whose **default export is plain data**: no functions, because the loader `structuredClone`s it. The module itself may use helper code to *build* that data (generate a week of sign-ins, deterministic GUIDs, and so on). `scenarios/mfa-fatigue.js`, `scenarios/oauth-consent-phishing.js` and `scenarios/token-theft.js` are the reference implementations.
 
 Adding a scenario never requires engine changes. The engine provides a fixed vocabulary of **actions** (what the responder can do), **events** (what the world does to the responder), and **matchers** (how the timeline and grader recognize actions). A scenario composes those.
 
@@ -121,6 +121,19 @@ seed: {
                              principalId: '<user id>' | null, resourceId: '<resource service principal id>', scope: 'User.Read Mail.Read' }],
 
   // microsoft.graph.authorizationPolicy: the tenant user-consent setting. Omit for the default (users may consent to any app).
+  // microsoft.graph.riskDetection (Identity Protection). requestId links a detection to the sign-in that triggered it;
+  // additionalInfo is a simulator convenience shown as a note in the detection detail.
+  riskDetections: [{ id, riskEventType: 'unlikelyTravel' | 'anomalousToken' | 'unfamiliarFeatures', riskLevel, riskState: 'atRisk',
+                     detectionTimingType: 'realtime' | 'offline', activity: 'signin', ipAddress, location, activityDateTime, detectedDateTime,
+                     userId, userPrincipalName, userDisplayName, requestId: '<signIn id>', source: 'IdentityProtection', additionalInfo }],
+
+  // microsoft.graph.riskyUser: id is the user's id
+  riskyUsers: [{ id: '<user id>', userPrincipalName, userDisplayName, riskLevel, riskState: 'atRisk', riskDetail: 'none', riskLastUpdatedDateTime }],
+
+  // microsoft.graph.device: trustType 'AzureAd' (joined) | 'ServerAd' (hybrid joined) | 'Workplace' (registered)
+  devices: [{ id, deviceId, displayName, operatingSystem, operatingSystemVersion, trustType, accountEnabled, isCompliant, isManaged,
+              registrationDateTime, approximateLastSignInDateTime, registeredOwners: ['<user id>'] }],
+
   authorizationPolicy: { id: 'authorizationPolicy', displayName: 'Authorization Policy',
     defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] } },
 }
@@ -187,6 +200,10 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `servicePrincipal.grantAdminConsent` | `servicePrincipalId` (creates an `AllPrincipals` grant) | service principal id |
 | `oauth2Grant.delete` | `grantId` | grant id |
 | `tenant.setUserConsent` | `policy: 'all' \| 'verifiedLow' \| 'none'` | `authorizationPolicy` |
+| `riskyUser.confirmCompromised` | `userId` | user id |
+| `riskyUser.dismiss` | `userId` (also dismisses the user's open detections) | user id |
+| `device.setAccountEnabled` | `deviceObjectId, enabled` | device object id |
+| `device.delete` | `deviceObjectId` | device object id |
 | `user.resetPassword` | `userId, forceChangePasswordNextSignIn` | user id |
 | `user.revokeSessions` | `userId` | user id |
 | `authMethod.delete` | `userId, methodId` | method id |
@@ -199,7 +216,7 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `pr.comment` / `pr.approve` / `pr.requestChanges` | `number, body` | PR number as a string |
 | `pr.merge` | `number` | PR number as a string |
 | `pr.close` | `number, body?` | PR number as a string |
-| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
+| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
 
 Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Invalidate all refresh tokens for user`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
 
