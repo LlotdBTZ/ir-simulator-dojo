@@ -85,13 +85,13 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
       case 'ticket.comment': {
         const t = world.tickets.find((x) => x.key === ev.key);
         if (!t || t.status === 'Closed') return;
-        t.comments.push({ id: nextId('c'), author: ev.from, body: ev.text, createdDateTime: now });
+        t.comments.push({ id: ev.id ?? nextId('c'), author: ev.from, body: ev.text, createdDateTime: now });
         t.updatedDateTime = now;
         title ||= `${name(ev.from)} commented on ${ev.key}`;
         break;
       }
       case 'chat.message': {
-        world.chat.messages.push({ id: nextId('m'), channelId: ev.channel, from: ev.from, text: ev.text, createdDateTime: now });
+        world.chat.messages.push({ id: ev.id ?? nextId('m'), channelId: ev.channel, from: ev.from, text: ev.text, createdDateTime: now });
         const ch = world.chat.channels.find((c) => c.id === ev.channel);
         title ||= `${name(ev.from)}${ch?.kind === 'dm' ? ' (direct message)' : ` in ${ch?.name ?? ev.channel}`}`;
         break;
@@ -103,7 +103,7 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
       case 'pr.comment': {
         const pr = world.pullRequests.find((p) => String(p.number) === String(ev.number));
         if (!pr) return;
-        pr.comments.push({ id: nextId('prc'), author: ev.from, body: ev.text, createdDateTime: now });
+        pr.comments.push({ id: ev.id ?? nextId('prc'), author: ev.from, body: ev.text, createdDateTime: now });
         title ||= `${name(ev.from)} commented on #${ev.number}`;
         break;
       }

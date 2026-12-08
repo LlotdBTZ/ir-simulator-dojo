@@ -30,6 +30,8 @@ export function createWorld(seed) {
     riskDetections: (s.riskDetections ?? []).slice().sort(byTimeDesc('detectedDateTime')),
     riskyUsers: s.riskyUsers ?? [],
     devices: (s.devices ?? []).map((d) => ({ accountEnabled: true, registeredOwners: [], ...d })),
+    // Evidence the responder has flagged as a finding ({ key: 'kind:id', kind, id, label, flaggedAt }).
+    flags: [],
     authorizationPolicy: s.authorizationPolicy ?? {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',
@@ -107,6 +109,8 @@ export function createSelectors(world) {
     devices: () => copy(world.devices),
     device: (id) => copy(world.devices.find((d) => d.id === id)),
     devicesForUser: (userId) => copy(world.devices.filter((d) => d.registeredOwners.includes(userId))),
+    flags: () => copy(world.flags),
+    isFlagged: (kind, id) => world.flags.some((f) => f.key === `${kind}:${id}`),
     consentPolicy: () => consentPolicyKey(world.authorizationPolicy),
 
     /** Resolve any directory object or persona id to a display name. */

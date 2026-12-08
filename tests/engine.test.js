@@ -203,3 +203,20 @@ test('devices can be disabled and deleted, each audited', () => {
   assert.deepEqual(engine.select.audits().map((a) => a.activityDisplayName).slice(0, 2), ['Delete device', 'Update device']);
   assert.equal(engine.log.at(-1).target, 'dev-1');
 });
+
+// ---------------- Finding flags ----------------
+test('flagging and unflagging evidence is logged with a kind:id target', () => {
+  const engine = play(miniScenario(), [['finding.flag', { kind: 'signIn', id: 'si-1', label: 'Odd sign-in' }]]);
+  assert.equal(engine.log[0].target, 'signIn:si-1');
+  assert.ok(engine.select.isFlagged('signIn', 'si-1'));
+  assert.throws(() => engine.dispatch('finding.flag', { kind: 'signIn', id: 'si-1' }), /Already flagged/);
+  assert.throws(() => engine.dispatch('finding.flag', { kind: 'spaceship', id: 'x' }), /Unknown finding kind/);
+  engine.dispatch('finding.unflag', { kind: 'signIn', id: 'si-1' });
+  assert.equal(engine.select.flags().length, 0);
+  assert.equal(engine.log.at(-1).target, 'signIn:si-1');
+});
+
+test('timeline chat messages and comments use their event id, so they can be flagged', () => {
+  const engine = play(miniScenario(), [{ advance: 60 }]);
+  assert.equal(engine.select.messages('ops')[0].id, 'ping');
+});

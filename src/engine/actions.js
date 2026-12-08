@@ -7,6 +7,9 @@ import { CONSENT_POLICIES } from './state.js';
 
 export class ActionError extends Error {}
 
+/** Evidence types that can be flagged as findings; answer-key targets are written as `kind:id`. */
+export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'pr', 'chat', 'ticketComment'];
+
 const need = (cond, msg) => {
   if (!cond) throw new ActionError(msg);
 };
@@ -359,6 +362,23 @@ export const handlers = {
       targetResources: [deviceTarget(d)],
     });
     return { target: d.id };
+  },
+
+  // ---------------- Findings (flagged evidence) ----------------
+  'finding.flag'(world, p, ctx) {
+    need(FLAG_KINDS.includes(p.kind), `Unknown finding kind: ${p.kind}`);
+    need(p.id !== undefined && p.id !== null && String(p.id) !== '', 'Finding id required');
+    const key = `${p.kind}:${p.id}`;
+    need(!world.flags.some((f) => f.key === key), 'Already flagged');
+    world.flags.push({ key, kind: p.kind, id: String(p.id), label: p.label ?? key, flaggedAt: ctx.now });
+    return { target: key };
+  },
+
+  'finding.unflag'(world, p, ctx) {
+    const key = `${p.kind}:${p.id}`;
+    need(world.flags.some((f) => f.key === key), 'Not flagged');
+    world.flags = world.flags.filter((f) => f.key !== key);
+    return { target: key };
   },
 
   // ---------------- Tickets ----------------
