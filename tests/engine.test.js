@@ -164,3 +164,42 @@ test('user consent policy changes, directly or through a merged PR effect', () =
   assert.equal(engine.select.consentPolicy(), 'verifiedLow');
   assert.throws(() => engine.dispatch('tenant.setUserConsent', { policy: 'whatever' }), /Unknown consent policy/);
 });
+
+// ---------------- Identity Protection and devices ----------------
+function riskScenario() {
+  const scn = miniScenario();
+  scn.seed.riskyUsers = [{ id: 'u1', userPrincipalName: 'one@test.example', userDisplayName: 'User One', riskLevel: 'medium', riskState: 'atRisk', riskDetail: 'none' }];
+  scn.seed.riskDetections = [
+    { id: 'rd-1', userId: 'u1', riskEventType: 'unlikelyTravel', riskLevel: 'medium', riskState: 'atRisk', detectedDateTime: '2026-01-01T08:00:00Z' },
+    { id: 'rd-2', userId: 'u1', riskEventType: 'anomalousToken', riskLevel: 'high', riskState: 'remediated', detectedDateTime: '2026-01-01T08:05:00Z' },
+  ];
+  scn.seed.devices = [{ id: 'dev-1', deviceId: 'd-1', displayName: 'DESKTOP-TEST', trustType: 'Workplace', registeredOwners: ['u1'] }];
+  return scn;
+}
+
+test('confirming a user compromised raises their risk and is audited', () => {
+  const engine = play(riskScenario(), [['riskyUser.confirmCompromised', { userId: 'u1' }]]);
+  const ru = engine.select.riskyUser('u1');
+  assert.equal(ru.riskState, 'confirmedCompromised');
+  assert.equal(ru.riskLevel, 'high');
+  assert.equal(engine.log[0].target, 'u1');
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'Confirm user compromised');
+});
+
+test('dismissing user risk closes only that user\'s open detections', () => {
+  const engine = play(riskScenario(), [['riskyUser.dismiss', { userId: 'u1' }]]);
+  assert.equal(engine.select.riskyUser('u1').riskState, 'dismissed');
+  assert.equal(engine.select.riskDetection('rd-1').riskState, 'dismissed');
+  assert.equal(engine.select.riskDetection('rd-2').riskState, 'remediated');
+  assert.throws(() => engine.dispatch('riskyUser.dismiss', { userId: 'nobody' }), /no Identity Protection risk record/);
+});
+
+test('devices can be disabled and deleted, each audited', () => {
+  const engine = play(riskScenario(), [['device.setAccountEnabled', { deviceObjectId: 'dev-1', enabled: false }]]);
+  assert.equal(engine.select.device('dev-1').accountEnabled, false);
+  assert.equal(engine.select.devicesForUser('u1').length, 1);
+  engine.dispatch('device.delete', { deviceObjectId: 'dev-1' });
+  assert.equal(engine.select.device('dev-1'), undefined);
+  assert.deepEqual(engine.select.audits().map((a) => a.activityDisplayName).slice(0, 2), ['Delete device', 'Update device']);
+  assert.equal(engine.log.at(-1).target, 'dev-1');
+});

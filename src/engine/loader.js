@@ -38,7 +38,7 @@ export function validateScenario(scn) {
 
   // ids referenced by the seed must be unique
   const seen = new Set();
-  for (const coll of ['users', 'groups', 'conditionalAccessPolicies', 'signIns', 'directoryAudits', 'servicePrincipals', 'oauth2PermissionGrants']) {
+  for (const coll of ['users', 'groups', 'conditionalAccessPolicies', 'signIns', 'directoryAudits', 'servicePrincipals', 'oauth2PermissionGrants', 'riskDetections', 'devices']) {
     for (const item of scn.seed[coll] ?? []) {
       if (!item.id) problems.push(`seed.${coll}: item without id`);
       else if (seen.has(item.id)) problems.push(`seed: duplicate id "${item.id}"`);

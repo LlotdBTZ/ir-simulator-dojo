@@ -25,6 +25,11 @@ export function createWorld(seed) {
     // (microsoft.graph.authorizationPolicy).
     servicePrincipals: (s.servicePrincipals ?? []).map((sp) => ({ accountEnabled: true, replyUrls: [], tags: [], ...sp })),
     oauth2PermissionGrants: s.oauth2PermissionGrants ?? [],
+    // Identity Protection (microsoft.graph.riskDetection, microsoft.graph.riskyUser) and
+    // registered/joined devices (microsoft.graph.device).
+    riskDetections: (s.riskDetections ?? []).slice().sort(byTimeDesc('detectedDateTime')),
+    riskyUsers: s.riskyUsers ?? [],
+    devices: (s.devices ?? []).map((d) => ({ accountEnabled: true, registeredOwners: [], ...d })),
     authorizationPolicy: s.authorizationPolicy ?? {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',
@@ -92,13 +97,24 @@ export function createSelectors(world) {
     grantsFor: (spId) => copy(world.oauth2PermissionGrants.filter((g) => g.clientId === spId)),
     grantsForUser: (userId) => copy(world.oauth2PermissionGrants.filter((g) => g.principalId === userId)),
     authorizationPolicy: () => copy(world.authorizationPolicy),
+
+    riskDetections: () => copy(world.riskDetections),
+    riskDetection: (id) => copy(world.riskDetections.find((r) => r.id === id)),
+    riskDetectionsForUser: (userId) => copy(world.riskDetections.filter((r) => r.userId === userId)),
+    riskDetectionsForSignIn: (signInId) => copy(world.riskDetections.filter((r) => r.requestId === signInId)),
+    riskyUsers: () => copy(world.riskyUsers),
+    riskyUser: (id) => copy(world.riskyUsers.find((r) => r.id === id)),
+    devices: () => copy(world.devices),
+    device: (id) => copy(world.devices.find((d) => d.id === id)),
+    devicesForUser: (userId) => copy(world.devices.filter((d) => d.registeredOwners.includes(userId))),
     consentPolicy: () => consentPolicyKey(world.authorizationPolicy),
 
     /** Resolve any directory object or persona id to a display name. */
     nameOf(id) {
       if (id === world.responder.id || id === 'responder') return world.responder.displayName;
       if (id === 'All') return 'All users';
-      return findUser(id)?.displayName ?? findGroup(id)?.displayName ?? findSp(id)?.displayName ?? findPerson(id)?.displayName ?? id;
+      return findUser(id)?.displayName ?? findGroup(id)?.displayName ?? findSp(id)?.displayName
+        ?? world.devices.find((d) => d.id === id)?.displayName ?? findPerson(id)?.displayName ?? id;
     },
   };
 }

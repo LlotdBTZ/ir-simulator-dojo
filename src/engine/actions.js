@@ -41,6 +41,17 @@ function getSp(world, id) {
   need(sp, `Unknown enterprise application: ${id}`);
   return sp;
 }
+function getRiskyUser(world, id) {
+  const ru = world.riskyUsers.find((x) => x.id === id);
+  need(ru, `User ${id} has no Identity Protection risk record`);
+  return ru;
+}
+function getDevice(world, id) {
+  const d = world.devices.find((x) => x.id === id);
+  need(d, `Unknown device: ${id}`);
+  return d;
+}
+const deviceTarget = (d, modifiedProperties = []) => ({ id: d.id, displayName: d.displayName, type: 'Device', modifiedProperties });
 function getChannel(world, id) {
   const c = world.chat.channels.find((x) => x.id === id);
   need(c, `Unknown channel: ${id}`);
@@ -280,6 +291,74 @@ export const handlers = {
       }],
     });
     return { target: world.authorizationPolicy.id };
+  },
+
+  // ---------------- Identity Protection ----------------
+  'riskyUser.confirmCompromised'(world, p, ctx) {
+    const ru = getRiskyUser(world, p.userId);
+    ru.riskState = 'confirmedCompromised';
+    ru.riskLevel = 'high';
+    ru.riskDetail = 'adminConfirmedUserCompromised';
+    ru.riskLastUpdatedDateTime = ctx.now;
+    ctx.audit({
+      activityDisplayName: 'Confirm user compromised',
+      category: 'UserManagement',
+      operationType: 'Update',
+      loggedByService: 'Identity Protection',
+      targetResources: [userTarget(getUser(world, ru.id))],
+    });
+    return { target: ru.id };
+  },
+
+  'riskyUser.dismiss'(world, p, ctx) {
+    const ru = getRiskyUser(world, p.userId);
+    ru.riskState = 'dismissed';
+    ru.riskLevel = 'none';
+    ru.riskDetail = 'adminDismissedAllRiskForUser';
+    ru.riskLastUpdatedDateTime = ctx.now;
+    for (const d of world.riskDetections) {
+      if (d.userId === ru.id && d.riskState === 'atRisk') {
+        d.riskState = 'dismissed';
+        d.riskDetail = 'adminDismissedAllRiskForUser';
+        d.lastUpdatedDateTime = ctx.now;
+      }
+    }
+    ctx.audit({
+      activityDisplayName: 'Dismiss user risk',
+      category: 'UserManagement',
+      operationType: 'Update',
+      loggedByService: 'Identity Protection',
+      targetResources: [userTarget(getUser(world, ru.id))],
+    });
+    return { target: ru.id };
+  },
+
+  // ---------------- Devices ----------------
+  'device.setAccountEnabled'(world, p, ctx) {
+    const d = getDevice(world, p.deviceObjectId);
+    need(typeof p.enabled === 'boolean', 'enabled must be true or false');
+    const old = d.accountEnabled;
+    d.accountEnabled = p.enabled;
+    ctx.audit({
+      activityDisplayName: 'Update device',
+      category: 'Device',
+      operationType: 'Update',
+      targetResources: [deviceTarget(d, [{ displayName: 'AccountEnabled', oldValue: `[${old}]`, newValue: `[${p.enabled}]` }])],
+    });
+    return { target: d.id };
+  },
+
+  'device.delete'(world, p, ctx) {
+    const d = getDevice(world, p.deviceObjectId);
+    world.devices = world.devices.filter((x) => x.id !== d.id);
+    (world.deletedDevices ??= []).push(d);
+    ctx.audit({
+      activityDisplayName: 'Delete device',
+      category: 'Device',
+      operationType: 'Delete',
+      targetResources: [deviceTarget(d)],
+    });
+    return { target: d.id };
   },
 
   // ---------------- Tickets ----------------
