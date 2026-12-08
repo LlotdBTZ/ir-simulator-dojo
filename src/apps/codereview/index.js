@@ -1,6 +1,6 @@
 // Code review: a generic pull-request review UI (conversation, files changed, checks).
 import { h, mount } from '../../ui/dom.js';
-import { table, badge, pageHead, avatar, markdown, button } from '../../ui/components.js';
+import { table, badge, pageHead, avatar, markdown, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort } from '../../ui/format.js';
 import { diffView } from './diff.js';
 
@@ -75,6 +75,7 @@ function renderPr(el, ctx, number, tab) {
       title: h('span', null, pr.title, ' ', h('span', { class: 'muted pr-number' }, `#${pr.number}`)),
     }),
     h('div', { class: 'pr-sub' },
+      flagButton(ctx, 'pr', String(pr.number), `PR #${pr.number}: ${pr.title}`),
       stateBadge(pr.state),
       h('span', null, h('strong', null, who(ctx, pr.author)), pr.state === 'merged' ? ' merged 1 commit into ' : pr.state === 'closed' ? ' wanted to merge 1 commit into ' : ' wants to merge 1 commit into ', h('code', { class: 'branch' }, pr.base), ' from ', h('code', { class: 'branch' }, pr.head)),
       pr.labels?.length ? h('span', { class: 'row', style: { gap: '4px' } }, pr.labels.map((l) => badge(l))) : null),

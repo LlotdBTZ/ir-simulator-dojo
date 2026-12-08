@@ -1,5 +1,5 @@
 import { h, mount } from '../../ui/dom.js';
-import { table, badge, kv, pageHead, modal, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, pageHead, modal, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, CA_STATE_LABELS } from '../../ui/format.js';
 
 const stateBadge = (s) => badge(CA_STATE_LABELS[s] ?? s, s === 'enabled' ? 'ok' : s === 'disabled' ? '' : 'warn');
@@ -80,7 +80,7 @@ function renderPolicy(el, ctx, policyId) {
   const apps = p.conditions.applications.includeApplications.map((a) => (a === 'All' ? 'All cloud apps' : h('span', { class: 'mono' }, a)));
 
   mount(el,
-    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Conditional Access', href: '#/identity/ca' }], title: p.displayName }),
+    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Conditional Access', href: '#/identity/ca' }], title: p.displayName, actions: [flagButton(ctx, 'caPolicy', p.id, `CA policy: ${p.displayName}`)] }),
     p.state === 'enabledForReportingButNotEnforced'
       ? h('div', { class: 'callout callout-warn', style: { marginBottom: '14px' } }, 'Report-only: this policy is evaluated and logged on every sign-in, but it is not enforced.')
       : null,

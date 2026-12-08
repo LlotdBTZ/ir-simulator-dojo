@@ -1,5 +1,5 @@
 import { h, mount } from '../../ui/dom.js';
-import { table, badge, kv, pageHead, modal, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, pageHead, modal, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime } from '../../ui/format.js';
 
 export function renderGroups(el, ctx, rest) {
@@ -47,7 +47,7 @@ function renderGroup(el, ctx, groupId) {
   };
 
   mount(el,
-    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Groups', href: '#/identity/groups' }], title: g.displayName }),
+    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Groups', href: '#/identity/groups' }], title: g.displayName, actions: [flagButton(ctx, 'group', g.id, `Group: ${g.displayName}`)] }),
     h('div', { class: 'card card-pad' },
       kv([
         ['Description', g.description],

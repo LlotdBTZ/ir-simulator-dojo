@@ -1,6 +1,6 @@
 // Tenant user-consent setting (authorizationPolicy.defaultUserRolePermissions.permissionGrantPoliciesAssigned).
 import { h, mount } from '../../ui/dom.js';
-import { kv, pageHead, confirmDialog, button } from '../../ui/components.js';
+import { kv, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
 
 const OPTIONS = [
   { id: 'none', label: 'Do not allow user consent', hint: 'An administrator must consent for every application.' },
@@ -27,7 +27,7 @@ export function renderConsentSettings(el, ctx) {
   };
 
   mount(el,
-    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Enterprise applications', href: '#/identity/apps' }], title: 'Consent and permissions' }),
+    pageHead({ crumbs: [{ label: 'Identity console' }, { label: 'Enterprise applications', href: '#/identity/apps' }], title: 'Consent and permissions', actions: [flagButton(ctx, 'consentSettings', 'authorizationPolicy', `Consent settings: ${OPTIONS.find((o) => o.id === current)?.label}`)] }),
     h('div', { class: 'card card-pad stack' },
       h('h3', { style: { margin: 0 } }, 'User consent for applications'),
       h('p', { class: 'muted', style: { margin: 0 } }, 'Configure whether users are allowed to consent for applications to access your organization\'s data.'),

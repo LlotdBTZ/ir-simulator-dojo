@@ -1,6 +1,6 @@
 // Audit logs (directoryAudit): filterable list with a detail pane.
 import { h, mount, icon } from '../../ui/dom.js';
-import { table, badge, kv, pageHead } from '../../ui/components.js';
+import { table, badge, kv, pageHead, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort } from '../../ui/format.js';
 
 const actorOf = (a) => a.initiatedBy?.user?.userPrincipalName || a.initiatedBy?.user?.displayName || a.initiatedBy?.app?.displayName || '—';
@@ -68,7 +68,9 @@ function auditDetail(ctx, a) {
   return h('aside', { class: 'card split-pane', 'aria-label': 'Audit entry details', dataset: { test: 'audit-detail' } },
     h('div', { class: 'pane-head' },
       h('div', null, h('h3', null, a.activityDisplayName), h('span', { class: 'muted small' }, fmtDateTime(a.activityDateTime, ctx.tz))),
-      h('a', { class: 'btn btn-sm btn-ghost', href: '#/identity/audit', 'aria-label': 'Close details' }, icon('x'))),
+      h('div', { class: 'row', style: { gap: '4px', flexWrap: 'nowrap' } },
+        flagButton(ctx, 'audit', a.id, `Audit: ${a.activityDisplayName} (${targetsOf(a)}, ${fmtShort(a.activityDateTime, ctx.tz)})`),
+        h('a', { class: 'btn btn-sm btn-ghost', href: '#/identity/audit', 'aria-label': 'Close details' }, icon('x')))),
     h('div', { class: 'pane-body stack', dataset: { scroll: 'aud-pane' } },
       h('h4', null, 'Activity'),
       kv([

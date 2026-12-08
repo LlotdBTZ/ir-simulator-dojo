@@ -11,8 +11,9 @@ import identity from './apps/identity/index.js';
 import tickets from './apps/tickets/index.js';
 import chat from './apps/chat/index.js';
 import codereview from './apps/codereview/index.js';
+import findings from './apps/findings.js';
 
-const APPS = [identity, tickets, chat, codereview];
+const APPS = [identity, tickets, chat, codereview, findings];
 const APP_BY_ID = Object.fromEntries(APPS.map((a) => [a.id, a]));
 
 const main = document.getElementById('main');
@@ -38,6 +39,9 @@ async function startScenario(id) {
       h('div', { class: 'callout callout-info' },
         h('strong', null, 'Your objectives'),
         h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.2em' } }, scn.objectives.map((o) => h('li', null, o)))),
+      h('div', { class: 'callout callout-warn', dataset: { test: 'briefing-findings' } },
+        h('strong', null, `This scenario has ${scn.answerKey.findings.length} planted errors to find.`),
+        ' Flag each one with "⚑ Flag" on the evidence where you find it, and review your flags on the Findings page. Flagging something harmless costs points.'),
       h('p', { class: 'hint', style: { margin: 0 } },
         'The clock runs in simulated time. Use the speed control (pause to 10×) or "Skip to next event" in the top bar. ',
         'Every action you take is logged with a timestamp and graded when you close the ticket.')),
@@ -238,13 +242,13 @@ function renderRail() {
   mount(rail,
     h('div', { class: 'rail-label' }, 'Tools'),
     APPS.map((app) => {
-      const count = app.id === 'chat' ? chatCount : session.unread[app.id];
+      const count = app.id === 'chat' ? chatCount : app.id === 'findings' ? session.engine.select.flags().length : session.unread[app.id];
       return h('a', {
         href: `#/${app.id}`, 'aria-current': current === app.id ? 'page' : undefined, dataset: { test: `nav-${app.id}` },
       },
       h('span', { class: 'app-ico', style: { background: app.color } }, icon(app.icon)),
       h('span', { class: 'label' }, app.label),
-      count ? h('span', { class: 'count', 'aria-label': `${count} unread` }, String(count)) : null);
+      count ? h('span', { class: ['count', app.id === 'findings' && 'count-neutral'], 'aria-label': app.id === 'findings' ? `${count} flagged` : `${count} unread` }, String(count)) : null);
     }),
     h('div', { class: 'rail-foot' },
       h('div', { class: 'mission' }, h('strong', null, session.meta.title)),
@@ -269,7 +273,8 @@ function showBriefing() {
     wide: true,
     body: h('div', { class: 'stack' },
       ...scn.briefing.map((p) => h('p', { style: { margin: 0 } }, p)),
-      h('ul', null, scn.objectives.map((o) => h('li', null, o)))),
+      h('ul', null, scn.objectives.map((o) => h('li', null, o))),
+      h('div', { class: 'callout callout-warn' }, `This scenario has ${scn.answerKey.findings.length} planted errors to find. Flag each one with "⚑ Flag" where you find it.`)),
     actions: [{ label: 'Close', kind: 'primary' }],
   });
 }

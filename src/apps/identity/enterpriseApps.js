@@ -1,6 +1,6 @@
 // Enterprise applications (servicePrincipal) with their delegated permission grants (oAuth2PermissionGrant).
 import { h, mount, icon } from '../../ui/dom.js';
-import { table, badge, kv, tabs, pageHead, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, tabs, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { signInTable, signInDetail } from './signIns.js';
 
 // Delegated scopes that expose data or allow acting as the user. Used only to flag risk in the UI.
@@ -115,6 +115,7 @@ function renderApp(el, ctx, spId, tab, subId) {
           { label: 'Granted for', render: (g) => (g.consentType === 'AllPrincipals' ? 'All users' : h('a', { href: `#/identity/users/${g.principalId}` }, ctx.select.nameOf(g.principalId))) },
           { label: 'Resource', render: (g) => ctx.select.nameOf(g.resourceId) },
           { label: 'Permissions', render: (g) => h('div', { class: 'scopes' }, g.scope.split(' ').map(scopeChip)) },
+          { label: '', render: (g) => flagButton(ctx, 'grant', g.id, `Permission grant: ${sp.displayName} for ${g.consentType === 'AllPrincipals' ? 'all users' : ctx.select.nameOf(g.principalId)}`) },
           { label: '', class: 'num', render: (g) => button('Revoke', { kind: 'danger', size: 'sm', disabled: ro, test: `revoke-grant-${slug(ctx.select.nameOf(g.principalId ?? 'all'))}`, onClick: () => revoke(g) }) },
         ],
         rows: grants,
@@ -168,6 +169,7 @@ function renderApp(el, ctx, spId, tab, subId) {
         h('div', { class: 'row' }, h('strong', { class: 'user-name' }, sp.displayName), sp.accountEnabled ? badge('Enabled', 'ok') : badge('Disabled', 'bad')),
         h('div', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'muted' }, sp.publisherName ?? 'Unknown publisher'), publisherBadge(sp))),
       h('div', { class: 'user-actions' },
+        flagButton(ctx, 'servicePrincipal', sp.id, `Enterprise app: ${sp.displayName} (${sp.publisherName ?? 'unknown publisher'})`),
         toggle,
         button(`Grant admin consent`, { disabled: ro, onClick: grantAdminConsent, test: 'grant-admin-consent' }),
         button('Delete', { kind: 'danger', disabled: ro, onClick: deleteApp, test: 'delete-app' }))),

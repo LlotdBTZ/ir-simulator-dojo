@@ -1,7 +1,7 @@
 // Chat: scripted team chat. Teammates' messages come from the scenario timeline (no AI calls);
 // the responder's messages are logged actions the grader can check.
 import { h, mount } from '../../ui/dom.js';
-import { avatar } from '../../ui/components.js';
+import { avatar, flagButton } from '../../ui/components.js';
 import { fmtTime, fmtDay } from '../../ui/format.js';
 
 export default {
@@ -40,6 +40,7 @@ export default {
       items.push(
         h('li', { class: ['chat-msg', grouped && 'grouped', m.from === 'responder' && 'mine'] },
           grouped ? h('span', { class: 'chat-gutter muted small' }, fmtTime(m.createdDateTime, ctx.tz)) : avatar(p),
+          flagButton(ctx, 'chat', m.id, `Chat (${channel.name}) ${p.displayName}: "${m.text.length > 70 ? `${m.text.slice(0, 70)}…` : m.text}"`),
           h('div', null,
             grouped ? null : h('div', { class: 'chat-meta' }, h('strong', null, p.displayName), p.title ? h('span', { class: 'muted small' }, p.title) : null, h('span', { class: 'muted small' }, fmtTime(m.createdDateTime, ctx.tz))),
             h('div', { class: 'chat-text pre-wrap' }, m.text))));

@@ -1,6 +1,6 @@
 // Identity Protection: risky users (microsoft.graph.riskyUser) and risk detections (microsoft.graph.riskDetection).
 import { h, mount, icon } from '../../ui/dom.js';
-import { table, badge, kv, pageHead, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort, fmtLocation, RISK_EVENT_LABELS } from '../../ui/format.js';
 import { riskBadge } from './signIns.js';
 
@@ -70,6 +70,7 @@ function renderRiskyUser(el, ctx, userId) {
           h('a', { href: `#/identity/users/${ru.id}/signins` }, 'Sign-in logs'),
           h('a', { href: `#/identity/users/${ru.id}/devices` }, `Devices (${devices.length})`))),
       h('div', { class: 'user-actions' },
+        flagButton(ctx, 'user', ru.id, `User: ${ru.userDisplayName}`),
         button('Confirm user compromised', { kind: 'danger', disabled: ro || ru.riskState === 'confirmedCompromised', onClick: confirm, test: 'confirm-user-compromised' }),
         button('Dismiss user risk', { disabled: ro || ru.riskState === 'dismissed', onClick: dismiss, test: 'dismiss-user-risk' }))),
     h('div', { class: 'card card-pad', style: { marginBottom: '14px' } },
@@ -131,7 +132,9 @@ function detectionDetail(ctx, d) {
   return h('aside', { class: 'card split-pane', 'aria-label': 'Risk detection details', dataset: { test: 'detection-detail' } },
     h('div', { class: 'pane-head' },
       h('div', null, h('h3', null, eventLabel(d.riskEventType)), h('span', { class: 'muted small' }, `${d.userDisplayName} · ${fmtDateTime(d.detectedDateTime, ctx.tz)}`)),
-      h('a', { class: 'btn btn-sm btn-ghost', href: '#/identity/detections', 'aria-label': 'Close details' }, icon('x'))),
+      h('div', { class: 'row', style: { gap: '4px', flexWrap: 'nowrap' } },
+        flagButton(ctx, 'riskDetection', d.id, `Risk detection: ${eventLabel(d.riskEventType)} for ${d.userDisplayName} (${d.ipAddress ?? ''})`),
+        h('a', { class: 'btn btn-sm btn-ghost', href: '#/identity/detections', 'aria-label': 'Close details' }, icon('x')))),
     h('div', { class: 'pane-body stack', dataset: { scroll: 'rd-pane' } },
       kv([
         ['Detection type', eventLabel(d.riskEventType)],

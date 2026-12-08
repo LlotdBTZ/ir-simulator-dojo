@@ -168,3 +168,16 @@ table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); f
 .app-tile { width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; background: var(--ink-2); color: #fff; font-weight: 750; font-size: 18px; flex: none; }
 .callout .ico { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
 .auth-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+/* ===================== Finding flags ===================== */
+.flag-btn { color: var(--text-2); }
+.flag-btn.is-flagged { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.flag-btn.is-flagged:hover { background: #fde68a; }
+.flag-dot { color: #d97706; font-weight: 700; }
+.chat-msg { position: relative; }
+.chat-msg .flag-btn { position: absolute; right: 8px; top: 4px; opacity: 0; }
+.chat-msg:hover .flag-btn, .chat-msg .flag-btn.is-flagged, .chat-msg .flag-btn:focus-visible { opacity: 1; }
+.activity-meta .flag-btn { margin-left: auto; }
+.findings-intro { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; }
+.findings-intro .big { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.rail .count-neutral { background: #f59e0b; }

@@ -1,6 +1,6 @@
 // Tickets: a generic service-desk queue. Closing your assigned incident ends the scenario.
 import { h, mount } from '../../ui/dom.js';
-import { table, badge, kv, pageHead, modal, avatar, button } from '../../ui/components.js';
+import { table, badge, kv, pageHead, modal, avatar, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort } from '../../ui/format.js';
 
 const STATUSES = ['Open', 'In progress', 'Waiting'];
@@ -72,7 +72,8 @@ function renderTicket(el, ctx, key) {
     h('li', { class: 'activity-item' },
       avatar(personFor(ctx, c.author), 'sm'),
       h('div', null,
-        h('div', { class: 'activity-meta' }, h('strong', null, who(ctx, c.author)), h('span', { class: 'muted small' }, fmtDateTime(c.createdDateTime, ctx.tz))),
+        h('div', { class: 'activity-meta' }, h('strong', null, who(ctx, c.author)), h('span', { class: 'muted small' }, fmtDateTime(c.createdDateTime, ctx.tz)),
+          flagButton(ctx, 'ticketComment', c.id, `Ticket comment (${t.key}) ${who(ctx, c.author)}: "${c.body.length > 70 ? `${c.body.slice(0, 70)}…` : c.body}"`)),
         h('div', { class: 'pre-wrap' }, c.body))));
 
   mount(el,
@@ -107,9 +108,19 @@ function renderTicket(el, ctx, key) {
         mine && !ro
           ? h('section', { class: 'card card-pad close-card' },
             h('h3', null, 'Ready to close?'),
-            h('p', { class: 'muted small' }, 'Closing this ticket ends the scenario. Your actions and closure notes will be graded.'),
+            h('p', { class: 'muted small' }, 'Closing this ticket ends the scenario. Your response actions and the errors you flagged are graded.'),
             button('Resolve and close…', { kind: 'primary', onClick: () => openCloseDialog(ctx, t), test: 'close-ticket' }))
           : null)));
+}
+
+/** What the responder has flagged so far, shown before they close (findings are part of the grade). */
+function flaggedSummary(ctx) {
+  const flags = ctx.select.flags();
+  const total = ctx.engine.scenario.answerKey.findings.length;
+  return h('div', { class: 'callout callout-warn', dataset: { test: 'close-findings' } },
+    h('strong', null, `Findings flagged: ${flags.length} (this scenario has ${total} planted errors)`),
+    flags.length ? h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.1em' } }, flags.map((f) => h('li', null, f.label))) : h('div', null, 'Nothing flagged yet.'),
+    h('div', { class: 'small', style: { marginTop: '6px' } }, 'Keep working to flag more on the Findings page and in the tools. Closure notes are not scored; compare them with the model answer.'));
 }
 
 function openCloseDialog(ctx, t) {
@@ -127,11 +138,12 @@ function openCloseDialog(ctx, t) {
     test: 'close-dialog',
     body: h('div', { class: 'close-grid' },
       h('div', { class: 'stack' },
+        flaggedSummary(ctx),
         h('label', { class: 'field' }, 'Resolution', resolution),
         h('label', { class: 'field' }, 'Closure notes', notes),
         count),
       h('div', { class: 'callout callout-info' },
-        h('strong', null, 'Strong closure notes cover'),
+        h('strong', null, 'Good closure notes (not scored) cover'),
         h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.1em' } },
           ['Root cause', 'Evidence (IPs, locations, log entries)', 'Timeline', 'Scope: what was accessed', 'Containment steps taken', 'Recommendations to prevent a repeat'].map((x) => h('li', null, x))))),
     actions: [

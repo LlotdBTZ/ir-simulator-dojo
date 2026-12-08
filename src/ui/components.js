@@ -179,3 +179,24 @@ export function markdown(src) {
   flush();
   return root;
 }
+
+// ---------- Finding flags ----------
+/**
+ * Toggle that flags a piece of evidence as a finding (or removes the flag).
+ * kind/id must match the answer key's "kind:id" targets; label is what the Findings page shows.
+ */
+export function flagButton(ctx, kind, id, label) {
+  const on = ctx.select.isFlagged(kind, String(id));
+  return h('button', {
+    class: ['btn', 'btn-sm', 'flag-btn', on && 'is-flagged'],
+    type: 'button',
+    disabled: ctx.readOnly,
+    'aria-pressed': String(on),
+    title: on ? 'Remove this finding' : 'Flag as a finding',
+    dataset: { test: `flag-${kind}-${id}` },
+    onclick: (e) => {
+      e.stopPropagation();
+      ctx.act(on ? 'finding.unflag' : 'finding.flag', { kind, id: String(id), label }, on ? 'Flag removed' : 'Flagged as a finding');
+    },
+  }, '⚑', on ? ' Flagged' : ' Flag');
+}

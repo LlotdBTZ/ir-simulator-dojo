@@ -1,6 +1,6 @@
 // Devices (microsoft.graph.device): registered and joined devices with their owners.
 import { h, mount } from '../../ui/dom.js';
-import { table, badge, kv, pageHead, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort } from '../../ui/format.js';
 
 const JOIN_TYPES = { AzureAd: 'Joined', ServerAd: 'Hybrid joined', Workplace: 'Registered' };
@@ -65,6 +65,7 @@ function renderDevice(el, ctx, deviceId) {
         h('div', { class: 'row' }, h('strong', { class: 'user-name' }, d.displayName), d.accountEnabled ? badge('Enabled', 'ok') : badge('Disabled', 'bad')),
         h('div', { class: 'muted' }, [d.operatingSystem, d.operatingSystemVersion].filter(Boolean).join(' '), ' · ', joinType(d))),
       h('div', { class: 'user-actions' },
+        flagButton(ctx, 'device', d.id, `Device: ${d.displayName} (${joinType(d)}, owner ${d.registeredOwners.map((id) => ctx.select.nameOf(id)).join(', ')})`),
         button(d.accountEnabled ? 'Disable' : 'Enable', { kind: d.accountEnabled ? 'danger' : undefined, disabled: ro, onClick: toggle, test: 'toggle-device' }),
         button('Delete', { kind: 'danger', disabled: ro, onClick: del, test: 'delete-device' }))),
     h('div', { class: 'card card-pad' },

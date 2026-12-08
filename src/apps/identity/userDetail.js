@@ -1,5 +1,5 @@
 import { h, mount, icon } from '../../ui/dom.js';
-import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button } from '../../ui/components.js';
+import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { fmtDateTime, methodLabel, methodDetail, methodType } from '../../ui/format.js';
 import { signInTable, signInDetail, riskBadge } from './signIns.js';
 import { deviceTable } from './devices.js';
@@ -79,6 +79,7 @@ export function renderUserDetail(el, ctx, rest) {
           { label: 'Detail', render: (m) => methodDetail(m) || '—' },
           { label: 'App version', render: (m) => m.phoneAppVersion ?? '—' },
           { label: 'Added', class: 'nowrap', render: (m) => (m.createdDateTime ? fmtDateTime(m.createdDateTime, ctx.tz) : '—') },
+          { label: '', render: (m) => flagButton(ctx, 'authMethod', m.id, `Authentication method: ${methodLabel(m)} ${methodDetail(m) ? `"${methodDetail(m)}" ` : ''}(${u.displayName})`) },
           {
             label: '', class: 'num',
             render: (m) => methodType(m) === 'passwordAuthenticationMethod'
@@ -151,6 +152,7 @@ export function renderUserDetail(el, ctx, rest) {
         h('div', { class: 'muted' }, u.userPrincipalName),
         h('div', { class: 'muted small' }, [u.jobTitle, u.department].filter(Boolean).join(' · ') || 'Non-personal account')),
       h('div', { class: 'user-actions' },
+        flagButton(ctx, 'user', u.id, `User: ${u.displayName}`),
         enabledToggle,
         button('Reset password', { disabled: ro, onClick: resetPassword, test: 'reset-password' }),
         button('Revoke sessions', { kind: 'danger', disabled: ro, onClick: revoke, test: 'revoke-sessions' }))),

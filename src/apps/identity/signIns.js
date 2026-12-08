@@ -1,6 +1,6 @@
 // Sign-in logs: filterable table with a detail pane (basic info, location, device, auth details, CA).
 import { h, mount, icon } from '../../ui/dom.js';
-import { table, badge, kv, pageHead } from '../../ui/components.js';
+import { table, badge, kv, pageHead, flagButton } from '../../ui/components.js';
 import { fmtDateTime, fmtShort, fmtLocation, signInStatus, RISK_EVENT_LABELS } from '../../ui/format.js';
 
 const RANGES = { '24h': 86400e3, '7d': 7 * 86400e3, all: Infinity };
@@ -55,6 +55,7 @@ export function renderSignIns(el, ctx, rest) {
 export function signInTable(ctx, rows, selectedId, hrefFor, { showUser = true } = {}) {
   return table({
     columns: [
+      { label: '', render: (s) => (ctx.select.isFlagged('signIn', s.id) ? h('span', { class: 'flag-dot', title: 'Flagged as a finding' }, '⚑') : '') },
       { label: 'Date', class: 'nowrap', render: (s) => fmtShort(s.createdDateTime, ctx.tz) },
       showUser && { label: 'User', render: (s) => s.userDisplayName },
       { label: 'Application', render: (s) => s.appDisplayName },
@@ -179,7 +180,9 @@ export function signInDetail(ctx, s, closeHref) {
   return h('aside', { class: 'card split-pane', 'aria-label': 'Sign-in details', dataset: { test: 'signin-detail' } },
     h('div', { class: 'pane-head' },
       h('div', null, h('h3', null, 'Activity details: sign-ins'), h('span', { class: 'muted small' }, `${fmtDateTime(s.createdDateTime, ctx.tz)} · ${s.ipAddress}`)),
-      h('a', { class: 'btn btn-sm btn-ghost', href: closeHref, 'aria-label': 'Close details' }, icon('x'))),
+      h('div', { class: 'row', style: { gap: '4px', flexWrap: 'nowrap' } },
+        flagButton(ctx, 'signIn', s.id, `Sign-in: ${s.userDisplayName}, ${s.appDisplayName} from ${s.ipAddress} (${fmtShort(s.createdDateTime, ctx.tz)})`),
+        h('a', { class: 'btn btn-sm btn-ghost', href: closeHref, 'aria-label': 'Close details' }, icon('x')))),
     h('div', { class: 'tabs pane-tabs', role: 'tablist' },
       tabsDef.map(([id, label]) =>
         h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(st.tab === id), dataset: { test: `si-tab-${id}` }, onclick: () => { st.tab = id; ctx.rerender(); } }, label))),
