@@ -76,7 +76,10 @@ export function validateScenario(scn) {
     checkMatcher(c.match, `answerKey.critical[${i}].match`, problems);
     if (c.unlessPrecededBy) checkMatcher(c.unlessPrecededBy, `answerKey.critical[${i}].unlessPrecededBy`, problems);
   });
-  (ak.deductions ?? []).forEach((d, i) => checkMatcher(d.match, `answerKey.deductions[${i}].match`, problems));
+  (ak.deductions ?? []).forEach((d, i) => {
+    checkMatcher(d.match, `answerKey.deductions[${i}].match`, problems);
+    if (d.unlessPrecededBy) checkMatcher(d.unlessPrecededBy, `answerKey.deductions[${i}].unlessPrecededBy`, problems);
+  });
   (ak.rubric ?? []).forEach((c, i) => {
     if (!c.id || typeof c.weight !== 'number' || !Array.isArray(c.groups) || !c.groups.length) {
       problems.push(`answerKey.rubric[${i}]: needs id, weight and a non-empty groups array`);

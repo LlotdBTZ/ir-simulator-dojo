@@ -55,11 +55,18 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
           live: true,
         });
       },
+      /** Apply a declared side effect (e.g. a merged PR). Returns an error message if it could not apply. */
       applyEffect(effect) {
-        const { type, ...payload } = effect;
+        const { type, actor, ...payload } = effect;
         const fn = handlers[type];
         if (!fn) throw new ActionError(`Unknown effect type: ${type}`);
-        fn(world, payload, makeCtx(effect.actor ?? 'automation'));
+        try {
+          fn(world, payload, makeCtx(actor ?? 'automation'));
+          return null;
+        } catch (e) {
+          if (!(e instanceof ActionError)) throw e;
+          return e.message; // e.g. the target was already deleted; the world simply doesn't change
+        }
       },
     };
     return ctx;

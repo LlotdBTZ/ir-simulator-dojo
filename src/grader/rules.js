@@ -48,7 +48,9 @@ export function checkCritical(answerKey, log) {
 export function checkDeductions(answerKey, log) {
   const out = [];
   for (const rule of answerKey.deductions ?? []) {
-    const hit = firstMatch(log, rule.match);
+    const hit = rule.unlessPrecededBy
+      ? allMatches(log, rule.match).find((e) => !firstMatch(log.filter((x) => x.seq < e.seq), rule.unlessPrecededBy)) ?? null
+      : firstMatch(log, rule.match);
     if (hit) out.push({ id: rule.id, message: rule.message, points: rule.points ?? 0, ...stamp(hit) });
   }
   return out;

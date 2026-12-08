@@ -347,7 +347,7 @@ export const handlers = {
     pr.state = 'merged';
     pr.mergedBy = ctx.actorId;
     pr.mergedDateTime = ctx.now;
-    for (const effect of pr.effects ?? []) ctx.applyEffect(effect);
+    pr.effectErrors = (pr.effects ?? []).map((effect) => ctx.applyEffect(effect)).filter(Boolean);
     return { target: String(pr.number) };
   },
 
