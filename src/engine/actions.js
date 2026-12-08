@@ -1,0 +1,279 @@
+// Action handlers: the only code that mutates world state on the responder's behalf.
+// Each handler validates its payload, mutates the world, writes a directory audit entry where the
+// real service would, and returns { target } so the action log records what was acted on.
+// Scenarios never add handlers. They compose these generic actions through data.
+
+export class ActionError extends Error {}
+
+const need = (cond, msg) => {
+  if (!cond) throw new ActionError(msg);
+};
+
+function getUser(world, id) {
+  const u = world.users.find((x) => x.id === id);
+  need(u, `Unknown user: ${id}`);
+  return u;
+}
+function getGroup(world, id) {
+  const g = world.groups.find((x) => x.id === id);
+  need(g, `Unknown group: ${id}`);
+  return g;
+}
+function getPolicy(world, id) {
+  const p = world.conditionalAccessPolicies.find((x) => x.id === id);
+  need(p, `Unknown policy: ${id}`);
+  return p;
+}
+function getTicket(world, key) {
+  const t = world.tickets.find((x) => x.key === key);
+  need(t, `Unknown ticket: ${key}`);
+  return t;
+}
+function getPr(world, number) {
+  const p = world.pullRequests.find((x) => String(x.number) === String(number));
+  need(p, `Unknown pull request: #${number}`);
+  return p;
+}
+function getChannel(world, id) {
+  const c = world.chat.channels.find((x) => x.id === id);
+  need(c, `Unknown channel: ${id}`);
+  return c;
+}
+
+const userTarget = (u, modifiedProperties = []) => ({
+  id: u.id, displayName: u.displayName, type: 'User', userPrincipalName: u.userPrincipalName, modifiedProperties,
+});
+const groupTarget = (g) => ({ id: g.id, displayName: g.displayName, type: 'Group', modifiedProperties: [] });
+const policyTarget = (p, modifiedProperties = []) => ({ id: p.id, displayName: p.displayName, type: 'Policy', modifiedProperties });
+
+function ensureExclusions(policy) {
+  policy.conditions ??= {};
+  policy.conditions.users ??= {};
+  policy.conditions.users.excludeUsers ??= [];
+  policy.conditions.users.excludeGroups ??= [];
+  return policy.conditions.users;
+}
+
+export const handlers = {
+  // ---------------- Identity ----------------
+  'user.setAccountEnabled'(world, p, ctx) {
+    const u = getUser(world, p.userId);
+    need(typeof p.enabled === 'boolean', 'enabled must be true or false');
+    const old = u.accountEnabled;
+    u.accountEnabled = p.enabled;
+    ctx.audit({
+      activityDisplayName: p.enabled ? 'Enable account' : 'Disable account',
+      category: 'UserManagement',
+      operationType: 'Update',
+      targetResources: [userTarget(u, [{ displayName: 'AccountEnabled', oldValue: `[${old}]`, newValue: `[${p.enabled}]` }])],
+    });
+    return { target: u.id };
+  },
+
+  'user.resetPassword'(world, p, ctx) {
+    const u = getUser(world, p.userId);
+    u.lastPasswordChangeDateTime = ctx.now;
+    u.passwordProfile = { forceChangePasswordNextSignIn: !!p.forceChangePasswordNextSignIn };
+    ctx.audit({
+      activityDisplayName: 'Reset password (by admin)',
+      category: 'UserManagement',
+      operationType: 'Update',
+      loggedByService: 'Self-service Password Management',
+      targetResources: [userTarget(u)],
+      additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: String(!!p.forceChangePasswordNextSignIn) }],
+    });
+    return { target: u.id };
+  },
+
+  'user.revokeSessions'(world, p, ctx) {
+    const u = getUser(world, p.userId);
+    const old = u.signInSessionsValidFromDateTime;
+    u.signInSessionsValidFromDateTime = ctx.now;
+    ctx.audit({
+      activityDisplayName: 'Invalidate all refresh tokens for user',
+      category: 'UserManagement',
+      operationType: 'Update',
+      targetResources: [userTarget(u, [{ displayName: 'StsRefreshTokensValidFrom', oldValue: `["${old ?? ''}"]`, newValue: `["${ctx.now}"]` }])],
+    });
+    return { target: u.id };
+  },
+
+  'authMethod.delete'(world, p, ctx) {
+    const u = getUser(world, p.userId);
+    const m = u.authenticationMethods.find((x) => x.id === p.methodId);
+    need(m, `Unknown authentication method: ${p.methodId}`);
+    need(!m['@odata.type']?.endsWith('passwordAuthenticationMethod'), 'The password method cannot be deleted. Reset the password instead.');
+    u.authenticationMethods = u.authenticationMethods.filter((x) => x.id !== m.id);
+    ctx.audit({
+      activityDisplayName: 'Admin deleted security info',
+      category: 'UserManagement',
+      operationType: 'Delete',
+      loggedByService: 'Authentication Methods',
+      targetResources: [userTarget(u)],
+      additionalDetails: [
+        { key: 'Method', value: m['@odata.type']?.replace('#microsoft.graph.', '') },
+        { key: 'DisplayName', value: m.displayName ?? m.phoneNumber ?? m.emailAddress ?? '' },
+      ],
+    });
+    return { target: m.id };
+  },
+
+  'group.addMember'(world, p, ctx) {
+    const g = getGroup(world, p.groupId);
+    const u = getUser(world, p.userId);
+    need(!g.members.includes(u.id), `${u.displayName} is already a member of ${g.displayName}`);
+    g.members.push(u.id);
+    ctx.audit({
+      activityDisplayName: 'Add member to group',
+      category: 'GroupManagement',
+      operationType: 'Assign',
+      targetResources: [userTarget(u), groupTarget(g)],
+    });
+    return { target: g.id };
+  },
+
+  'group.removeMember'(world, p, ctx) {
+    const g = getGroup(world, p.groupId);
+    const u = getUser(world, p.userId);
+    need(g.members.includes(u.id), `${u.displayName} is not a member of ${g.displayName}`);
+    g.members = g.members.filter((id) => id !== u.id);
+    ctx.audit({
+      activityDisplayName: 'Remove member from group',
+      category: 'GroupManagement',
+      operationType: 'Unassign',
+      targetResources: [userTarget(u), groupTarget(g)],
+    });
+    return { target: g.id };
+  },
+
+  'ca.addExclusion'(world, p, ctx) {
+    const pol = getPolicy(world, p.policyId);
+    const ex = ensureExclusions(pol);
+    if (p.userId) {
+      getUser(world, p.userId);
+      need(!ex.excludeUsers.includes(p.userId), 'Already excluded');
+      ex.excludeUsers.push(p.userId);
+    } else {
+      need(p.groupId, 'userId or groupId required');
+      getGroup(world, p.groupId);
+      need(!ex.excludeGroups.includes(p.groupId), 'Already excluded');
+      ex.excludeGroups.push(p.groupId);
+    }
+    pol.modifiedDateTime = ctx.now;
+    ctx.audit({
+      activityDisplayName: 'Update conditional access policy',
+      category: 'Policy',
+      operationType: 'Update',
+      loggedByService: 'Conditional Access',
+      targetResources: [policyTarget(pol, [{ displayName: 'ConditionalAccessPolicy', oldValue: '', newValue: `exclude ${p.userId ? 'user' : 'group'} ${p.userId ?? p.groupId}` }])],
+    });
+    return { target: pol.id };
+  },
+
+  'ca.removeExclusion'(world, p, ctx) {
+    const pol = getPolicy(world, p.policyId);
+    const ex = ensureExclusions(pol);
+    if (p.userId) {
+      need(ex.excludeUsers.includes(p.userId), 'Not excluded');
+      ex.excludeUsers = ex.excludeUsers.filter((x) => x !== p.userId);
+    } else {
+      need(ex.excludeGroups.includes(p.groupId), 'Not excluded');
+      ex.excludeGroups = ex.excludeGroups.filter((x) => x !== p.groupId);
+    }
+    pol.modifiedDateTime = ctx.now;
+    ctx.audit({
+      activityDisplayName: 'Update conditional access policy',
+      category: 'Policy',
+      operationType: 'Update',
+      loggedByService: 'Conditional Access',
+      targetResources: [policyTarget(pol, [{ displayName: 'ConditionalAccessPolicy', oldValue: `exclude ${p.userId ? 'user' : 'group'} ${p.userId ?? p.groupId}`, newValue: '' }])],
+    });
+    return { target: pol.id };
+  },
+
+  // ---------------- Tickets ----------------
+  'ticket.comment'(world, p, ctx) {
+    const t = getTicket(world, p.key);
+    need(String(p.body ?? '').trim(), 'Comment cannot be empty');
+    t.comments.push({ id: ctx.nextId('c'), author: ctx.actorId, body: p.body, createdDateTime: ctx.now });
+    t.updatedDateTime = ctx.now;
+    return { target: t.key };
+  },
+
+  'ticket.setStatus'(world, p, ctx) {
+    const t = getTicket(world, p.key);
+    need(t.status !== 'Closed', 'Ticket is closed');
+    t.status = p.status;
+    t.updatedDateTime = ctx.now;
+    return { target: t.key };
+  },
+
+  'ticket.close'(world, p, ctx) {
+    const t = getTicket(world, p.key);
+    need(t.status !== 'Closed', 'Ticket is already closed');
+    t.status = 'Closed';
+    t.resolution = p.resolution ?? 'Resolved';
+    t.closureNotes = p.notes ?? '';
+    t.updatedDateTime = ctx.now;
+    t.closedDateTime = ctx.now;
+    return { target: t.key };
+  },
+
+  // ---------------- Chat ----------------
+  'chat.post'(world, p, ctx) {
+    const c = getChannel(world, p.channelId);
+    need(String(p.text ?? '').trim(), 'Message cannot be empty');
+    world.chat.messages.push({ id: ctx.nextId('m'), channelId: c.id, from: ctx.actorId, text: p.text, createdDateTime: ctx.now });
+    return { target: c.id };
+  },
+
+  // ---------------- Code review ----------------
+  'pr.comment'(world, p, ctx) {
+    const pr = getPr(world, p.number);
+    need(String(p.body ?? '').trim(), 'Comment cannot be empty');
+    pr.comments.push({ id: ctx.nextId('prc'), author: ctx.actorId, body: p.body, createdDateTime: ctx.now });
+    return { target: String(pr.number) };
+  },
+
+  'pr.approve'(world, p, ctx) {
+    const pr = getPr(world, p.number);
+    need(pr.state === 'open', `PR #${pr.number} is ${pr.state}`);
+    pr.reviews.push({ id: ctx.nextId('rv'), author: ctx.actorId, state: 'APPROVED', body: p.body ?? '', createdDateTime: ctx.now });
+    return { target: String(pr.number) };
+  },
+
+  'pr.requestChanges'(world, p, ctx) {
+    const pr = getPr(world, p.number);
+    need(pr.state === 'open', `PR #${pr.number} is ${pr.state}`);
+    need(String(p.body ?? '').trim(), 'Explain what needs to change');
+    pr.reviews.push({ id: ctx.nextId('rv'), author: ctx.actorId, state: 'CHANGES_REQUESTED', body: p.body, createdDateTime: ctx.now });
+    return { target: String(pr.number) };
+  },
+
+  'pr.merge'(world, p, ctx) {
+    const pr = getPr(world, p.number);
+    need(pr.state === 'open', `PR #${pr.number} is ${pr.state}`);
+    pr.state = 'merged';
+    pr.mergedBy = ctx.actorId;
+    pr.mergedDateTime = ctx.now;
+    for (const effect of pr.effects ?? []) ctx.applyEffect(effect);
+    return { target: String(pr.number) };
+  },
+
+  'pr.close'(world, p, ctx) {
+    const pr = getPr(world, p.number);
+    need(pr.state === 'open', `PR #${pr.number} is ${pr.state}`);
+    if (String(p.body ?? '').trim()) {
+      pr.comments.push({ id: ctx.nextId('prc'), author: ctx.actorId, body: p.body, createdDateTime: ctx.now });
+    }
+    pr.state = 'closed';
+    pr.closedBy = ctx.actorId;
+    pr.closedDateTime = ctx.now;
+    return { target: String(pr.number) };
+  },
+};
+
+/** Investigative "view" actions don't change state but are logged so the grader can see what was reviewed. */
+export function isViewAction(type) {
+  return type.startsWith('view.');
+}
