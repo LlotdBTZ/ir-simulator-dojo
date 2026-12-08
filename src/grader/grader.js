@@ -1,9 +1,8 @@
-// Grader: combines rule checks over the action log with notes grading into one result object.
-//
-// grade() is async and takes the notes grader as a parameter, so a future AI notes grader
-// (same gradeNotes interface, see notesGrader.js) can be swapped in without touching callers.
+// Grader: combines rule checks over the action log (response actions) with the planted errors the
+// responder caught (flagged evidence) into one result object. Pure and synchronous: no network,
+// no AI, the same result every time for the same log.
 import { checkRequired, checkOrder, checkCritical, checkDeductions, timeToContainment } from './rules.js';
-import { keywordNotesGrader } from './notesGrader.js';
+import { scoreFindings } from './findings.js';
 import { firstMatch } from '../engine/match.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -12,17 +11,17 @@ const round1 = (n) => Math.round(n * 10) / 10;
  * @param {object} p
  * @param {object} p.answerKey   scenario.answerKey
  * @param {Array}  p.log         action log entries ({ seq, t, at, type, target, payload })
- * @param {string} p.notes       closure notes
+ * @param {string} p.notes       closure notes (shown in the report, not scored)
  * @param {string} p.startIso    scenario clock start (t = 0)
- * @param {object} [p.notesGrader]
  * @param {object} [p.meta]      { id, title } for the report
  */
-export async function grade({ answerKey: ak, log, notes = '', startIso, notesGrader = keywordNotesGrader, meta = {} }) {
+export function grade({ answerKey: ak, log, notes = '', startIso, meta = {} }) {
   const required = checkRequired(ak, log);
   const order = checkOrder(ak, log);
   const critical = checkCritical(ak, log);
   const deductions = checkDeductions(ak, log);
   const containment = timeToContainment(ak, log, startIso);
+  const findings = scoreFindings(ak, log);
 
   // ---- actions score ----
   const possible = required.reduce((s, r) => s + r.points, 0);
@@ -31,38 +30,24 @@ export async function grade({ answerKey: ak, log, notes = '', startIso, notesGra
   const earned = Math.max(0, earnedRaw - penalties);
   const actionsScore = possible ? (ak.weights.actions * earned) / possible : ak.weights.actions;
 
-  // ---- notes score ----
-  const rubric = ak.rubric ?? [];
-  const { concepts: graded } = await notesGrader.gradeNotes(notes, rubric);
-  const byId = new Map(graded.map((c) => [c.id, c]));
-  const concepts = rubric.map((c) => {
-    const g = byId.get(c.id) ?? { credit: 0, matchedGroups: [], missingGroups: c.groups.map((x) => x.label) };
-    return { id: c.id, label: c.label, weight: c.weight, credit: g.credit, matched: g.credit >= 1, matchedGroups: g.matchedGroups, missingGroups: g.missingGroups, hint: c.hint ?? null, evidence: c.evidence ?? null };
-  });
-  const totalWeight = rubric.reduce((s, c) => s + c.weight, 0);
-  const notesScore = totalWeight ? (ak.weights.notes * concepts.reduce((s, c) => s + c.weight * c.credit, 0)) / totalWeight : 0;
-
-  const score = Math.round(actionsScore + notesScore);
+  const score = Math.round(actionsScore + findings.score);
   const pass = critical.length === 0 && score >= ak.passThreshold;
 
   // ---- narrative ----
   const strengths = [];
+  for (const f of findings.findings) if (f.caught) strengths.push(`Caught: ${f.label}`);
   for (const r of required) if (r.done) strengths.push(r.label);
   if (containment?.targetSeconds && containment.seconds <= containment.targetSeconds) {
     strengths.push(`Fast containment: ${containment.label} within ${Math.max(1, Math.ceil(containment.seconds / 60))} min of the ticket opening`);
   }
   const orderRulesTriggered = (ak.order ?? []).some((rule) => firstMatch(log, rule.after));
   if (orderRulesTriggered && !order.length && !critical.length) strengths.push('Correct order of operations: access restored only after containment');
-  for (const c of concepts) if (c.matched) strengths.push(`Notes covered: ${c.label}`);
 
   const misses = [
+    ...findings.findings.filter((f) => !f.caught).map((f) => ({ kind: 'finding', id: f.id, label: `Missed error: ${f.label}`, detail: f.why, evidence: f.evidence })),
+    ...findings.falsePositives.map((f) => ({ kind: 'false-positive', id: f.key, label: `False positive: ${f.label}`, detail: `${f.message} (−${f.points})`, evidence: null })),
     ...required.filter((r) => !r.done).map((r) => ({ kind: 'action', id: r.id, label: r.label, detail: r.why, evidence: r.evidence })),
     ...order.map((o) => ({ kind: 'order', id: o.id, label: 'Order of operations', detail: o.message, evidence: o.evidence })),
-    ...concepts.filter((c) => !c.matched).map((c) => ({
-      kind: 'notes', id: c.id, label: `Notes: ${c.label}${c.credit > 0 ? ' (partial)' : ''}`,
-      detail: [c.hint, c.missingGroups.length ? `Missing: ${c.missingGroups.join(', ')}.` : ''].filter(Boolean).join(' '),
-      evidence: c.evidence,
-    })),
   ];
 
   const risky = [
@@ -73,7 +58,7 @@ export async function grade({ answerKey: ak, log, notes = '', startIso, notesGra
   return {
     scenarioId: meta.id ?? null,
     scenarioTitle: meta.title ?? null,
-    grader: { actions: 'rules-v1', notes: notesGrader.id },
+    grader: { actions: 'rules-v1', findings: 'planted-errors-v1' },
     pass,
     verdict: pass ? 'PASS' : 'FAIL',
     verdictReason: critical.length ? 'critical' : pass ? 'score' : 'below-threshold',
@@ -81,13 +66,14 @@ export async function grade({ answerKey: ak, log, notes = '', startIso, notesGra
     passThreshold: ak.passThreshold,
     breakdown: {
       actions: { score: round1(actionsScore), max: ak.weights.actions, earned, possible, penalties },
-      notes: { score: round1(notesScore), max: ak.weights.notes },
+      findings: { score: round1(findings.score), max: findings.max, caught: findings.caught, total: findings.total, penalty: findings.penalty },
     },
+    findings,
     required,
     orderViolations: order,
     criticalFails: critical,
     deductions,
-    notes: { text: notes, concepts },
+    notes: { text: notes },
     strengths,
     misses,
     risky,
@@ -97,13 +83,12 @@ export async function grade({ answerKey: ak, log, notes = '', startIso, notesGra
 }
 
 /** Convenience wrapper for a finished engine. */
-export function gradeRun(engine, { notesGrader } = {}) {
+export function gradeRun(engine) {
   return grade({
     answerKey: engine.scenario.answerKey,
     log: engine.log,
     notes: engine.closure?.notes ?? '',
     startIso: engine.clock.startIso,
-    notesGrader,
     meta: { id: engine.scenario.id, title: engine.scenario.title },
   });
 }

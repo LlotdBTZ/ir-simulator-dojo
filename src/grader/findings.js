@@ -1,0 +1,63 @@
+// Findings: each scenario plants a fixed set of errors. The responder catches one by flagging any
+// piece of evidence listed in its `targets` (keys of the form "kind:id", e.g. "signIn:<id>").
+// Flags on anything else are false positives; flags on listed decoys (tempting but benign
+// evidence) cost the decoy's own points.
+
+const DEFAULT_FALSE_POSITIVE_POINTS = 1;
+const DEFAULT_DECOY_POINTS = 3;
+
+/** Flags still held when the scenario ended (a later unflag removes an earlier flag). */
+export function flagsAtClose(log) {
+  const held = new Map();
+  for (const e of log) {
+    if (e.type === 'finding.flag') held.set(e.target, { key: e.target, kind: e.payload.kind, id: String(e.payload.id), label: e.payload.label ?? e.target, at: e.at, t: e.t, seq: e.seq });
+    else if (e.type === 'finding.unflag') held.delete(e.target);
+  }
+  return [...held.values()].sort((a, b) => a.seq - b.seq);
+}
+
+export function scoreFindings(answerKey, log) {
+  const flags = flagsAtClose(log);
+  const planted = answerKey.findings ?? [];
+  const findings = planted.map((f) => {
+    const hit = flags.find((fl) => f.targets.includes(fl.key)) ?? null;
+    return {
+      id: f.id, label: f.label, points: f.points, caught: !!hit,
+      at: hit?.at ?? null, t: hit?.t ?? null, flag: hit?.key ?? null, flagLabel: hit?.label ?? null,
+      evidence: f.evidence ?? null, why: f.why ?? null,
+    };
+  });
+
+  const plantedTargets = new Set(planted.flatMap((f) => f.targets));
+  const decoyByTarget = new Map((answerKey.decoys ?? []).flatMap((d) => d.targets.map((t) => [t, d])));
+  const falsePositives = flags
+    .filter((fl) => !plantedTargets.has(fl.key))
+    .map((fl) => {
+      const decoy = decoyByTarget.get(fl.key);
+      return {
+        key: fl.key, label: fl.label, at: fl.at, t: fl.t,
+        decoy: !!decoy, decoyId: decoy?.id ?? null,
+        message: decoy?.message ?? 'Flagged as a finding, but it is not one of the planted errors.',
+        points: decoy ? decoy.points ?? DEFAULT_DECOY_POINTS : answerKey.falsePositivePoints ?? DEFAULT_FALSE_POSITIVE_POINTS,
+      };
+    });
+
+  const possible = planted.reduce((s, f) => s + f.points, 0);
+  const caughtPoints = findings.filter((f) => f.caught).reduce((s, f) => s + f.points, 0);
+  const penalty = falsePositives.reduce((s, f) => s + f.points, 0);
+  const weight = answerKey.weights.findings;
+  const score = possible ? Math.max(0, (weight * (caughtPoints - penalty)) / possible) : 0;
+
+  return {
+    findings,
+    falsePositives,
+    flags,
+    caught: findings.filter((f) => f.caught).length,
+    total: findings.length,
+    caughtPoints,
+    possible,
+    penalty,
+    score,
+    max: weight,
+  };
+}

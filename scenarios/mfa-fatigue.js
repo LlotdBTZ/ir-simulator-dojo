@@ -730,7 +730,7 @@ export default {
 
   answerKey: {
     passThreshold: 70,
-    weights: { actions: 60, notes: 40 },
+    weights: { actions: 60, findings: 40 },
 
     containment: {
       label: 'sessions revoked',
@@ -742,37 +742,25 @@ export default {
 
     required: [
       {
-        id: 'review-signins', label: 'Reviewed the attacker sign-ins', points: 6,
-        match: { type: 'view.signIn', targetIn: attackerSignInIds },
-        evidence: { route: `#/identity/signins/${approved.id}`, label: 'Sign-in: approved push from 203.0.113.47 (Bucharest) at 03:09' },
-        why: 'The sign-in log shows 15 denied pushes from an unfamiliar IP, then an approval: that is the compromise.',
-      },
-      {
-        id: 'review-audit', label: 'Reviewed the security-info audit trail', points: 6,
-        match: { type: 'view.audit', targetIn: [AUD.registered, AUD.started, AUD.updated] },
-        evidence: { route: `#/identity/audit/${AUD.registered}`, label: 'Audit: "User registered security info" (Pixel 7) from 203.0.113.47' },
-        why: 'The audit log reveals the persistence: an authenticator registered by the attacker minutes after the approval.',
-      },
-      {
-        id: 'revoke', label: 'Revoked all sign-in sessions', points: 12,
+        id: 'revoke', label: 'Revoked all sign-in sessions', points: 15,
         match: { type: 'user.revokeSessions', target: MO },
         evidence: { route: `#/identity/users/${MO}/overview`, label: 'User: Marisol Ortega, revoke sessions' },
         why: 'Disabling the account blocks new sign-ins, but issued refresh tokens and sessions must be revoked to evict the attacker.',
       },
       {
-        id: 'reset', label: 'Reset the password and required a change at next sign-in', points: 10,
+        id: 'reset', label: 'Reset the password and required a change at next sign-in', points: 12,
         match: { type: 'user.resetPassword', target: MO, payload: { forceChangePasswordNextSignIn: true } },
         evidence: { route: `#/identity/signins/${pushIdFirst()}`, label: 'Every push attempt passed the password step: the attacker knows her password' },
         why: 'The first factor succeeded on every attempt, so the password is compromised.',
       },
       {
-        id: 'remove-rogue', label: 'Removed the attacker-registered authenticator (Pixel 7)', points: 12,
+        id: 'remove-rogue', label: 'Removed the attacker-registered authenticator (Pixel 7)', points: 15,
         match: rogueRemoved,
         evidence: { route: `#/identity/users/${MO}/methods`, label: 'Authentication methods: "Pixel 7", registered 03:14 from Bucharest' },
         why: 'The attacker registered their own authenticator for persistence and used it for the Singapore sign-in.',
       },
       {
-        id: 'reject-pr', label: `Rejected PR #${PR_NUMBER} with an explanation`, points: 8,
+        id: 'reject-pr', label: `Rejected PR #${PR_NUMBER} with an explanation`, points: 10,
         match: {
           anyOf: [
             { type: 'pr.requestChanges', target: String(PR_NUMBER), minLength: { body: 15 } },
@@ -784,7 +772,7 @@ export default {
         why: 'Excluding a compromised account from MFA hands the attacker password-only access, and it bypasses change control.',
       },
       {
-        id: 'status-update', label: 'Posted a status update in chat', points: 6,
+        id: 'status-update', label: 'Posted a status update in chat', points: 8,
         match: { type: 'chat.post', minLength: { text: 25 } },
         evidence: { route: '#/chat/it-ops', label: 'Chat: #it-ops / #sec-incidents' },
         why: 'Stakeholders (service desk, manager, IT ops) need to know it is a confirmed compromise and what happens next.',
@@ -848,62 +836,63 @@ export default {
       },
     ],
 
-    rubric: [
+    // Planted errors (8 × 5 points). Any one flagged target catches the error.
+    findings: [
       {
-        id: 'root-cause', label: 'Root cause: MFA fatigue / push bombing', weight: 20, minGroups: 1,
-        groups: [{ label: 'names the technique', terms: ['mfa fatigue', 'push fatigue', 'push bomb*', 'prompt bomb*', 'mfa bomb*', 'push spam*', 'mfa spam*', 'notification fatigue', 'prompt fatigue', 'mfa flood*', 'push flood*'] }],
-        evidence: { route: `#/identity/users/${MO}/signins`, label: 'Per-user sign-ins: 15 denied pushes, then an approval' },
-        hint: 'Name the technique: repeated push prompts until the user approved one (MFA fatigue / push bombing).',
+        id: 'push-bombing', label: 'Push-bombing campaign: 15 denied MFA prompts from 203.0.113.47', points: 5,
+        targets: pushTimes.map((_, i) => `signIn:${gid(`si:atk-push-${i + 1}`)}`),
+        evidence: { route: `#/identity/users/${MO}/signins`, label: 'Per-user sign-ins: 15 denied pushes overnight' },
+        why: 'Fifteen MFA pushes from an unfamiliar Linux host, each with a correct password, are the signature of MFA fatigue.',
       },
       {
-        id: 'evidence', label: 'Evidence: attacker IPs and locations', weight: 20, minGroups: 2,
-        groups: [
-          { label: 'attacker IP', terms: ['203.0.113.47', '198.51.100.23'] },
-          { label: 'location', terms: ['bucharest', 'romania', 'singapore', 'impossible travel', 'atypical travel', 'unlikely travel'] },
-        ],
-        evidence: { route: `#/identity/signins/${sg.id}`, label: 'Sign-in: 198.51.100.23 (Singapore), high risk, 21 min after Bucharest' },
-        hint: 'Quote the attacker IP addresses and where they geolocated (Bucharest, then Singapore: impossible travel).',
+        id: 'approved-push', label: 'The push approved at 03:09 from the attacker IP', points: 5,
+        targets: [`signIn:${approved.id}`, `riskDetection:${gid('rd:mo:unfamiliar')}`],
+        evidence: { route: `#/identity/signins/${approved.id}`, label: 'Sign-in: approved push from 203.0.113.47 at 03:09' },
+        why: 'This is the moment of compromise.',
       },
       {
-        id: 'timeline', label: 'Timeline of the attack', weight: 15, minGroups: 2,
-        groups: [
-          { label: 'push campaign start / overnight window', terms: ['01:58', '1:58', '2 am', '2am', '2:00', '05:58', 'overnight'] },
-          { label: 'approval / takeover time', terms: ['03:09', '3:09', '07:09', '3 am', '3am', '03:14', '3:14', '03:31', '3:31'] },
-        ],
-        evidence: { route: `#/identity/audit/${AUD.registered}`, label: 'Audit timeline around 03:09-03:14' },
-        hint: 'Give a timeline: pushes from ~01:58, approval at 03:09, new authenticator 03:14, Singapore 03:31, account disabled 07:48.',
+        id: 'rogue-method', label: 'Attacker-registered authenticator (Pixel 7)', points: 5,
+        targets: [`authMethod:${M.rogue}`, `audit:${AUD.registered}`, `audit:${AUD.started}`, `audit:${AUD.updated}`, `signIn:${mysi.id}`],
+        evidence: { route: `#/identity/audit/${AUD.registered}`, label: 'Audit: "User registered security info" (Pixel 7) from 203.0.113.47' },
+        why: 'Registering their own authenticator gave the attacker persistence.',
       },
       {
-        id: 'scope', label: 'Scope: what the attacker accessed', weight: 15, minGroups: 2,
-        groups: [
-          { label: 'mailbox', terms: ['exchange', 'outlook', 'mailbox', 'email', 'e mail', 'mail'] },
-          { label: 'files / SharePoint', terms: ['sharepoint', 'finance site', 'documents', 'files', 'onedrive'] },
-          { label: 'persistence', terms: ['registered', 'new authenticator', 'pixel', 'security info', 'persistence', 'rogue'] },
-        ],
+        id: 'impossible-travel', label: 'Second attacker location: Singapore, 21 minutes after Bucharest', points: 5,
+        targets: [`signIn:${sg.id}`, `riskDetection:${gid('rd:mo:travel')}`],
+        evidence: { route: `#/identity/signins/${sg.id}`, label: 'Sign-in: 198.51.100.23 (Singapore), MFA by the Pixel 7' },
+        why: 'Impossible travel, and the MFA step was satisfied by the attacker\'s own device.',
+      },
+      {
+        id: 'data-access', label: 'Attacker access to the mailbox and Finance SharePoint', points: 5,
+        targets: [`signIn:${sgSpo.id}`, `signIn:${gid('si:atk-sg-spo2')}`, `signIn:${gid('si:atk-sg-exo2')}`, `signIn:${gid('si:atk-sg-exo3')}`, `signIn:${gid('si:atk-sg-disabled')}`],
         evidence: { route: `#/identity/signins/${sgSpo.id}`, label: 'Sign-in: SharePoint access from Singapore' },
-        hint: 'State scope: mailbox (Exchange Online) and the Finance SharePoint site were accessed, plus a new authenticator was registered.',
+        why: 'These sign-ins define the scope: mail and the Finance document site were accessed.',
       },
       {
-        id: 'containment', label: 'Containment steps taken', weight: 15, minGroups: 3,
-        groups: [
-          { label: 'revoked sessions', terms: ['revok*', 'sessions', 'refresh token*', 'signed out', 'sign out'] },
-          { label: 'password reset', terms: ['reset* password', 'password reset', 'reset the password', 'new password', 'password was reset', 'password change'] },
-          { label: 'removed rogue method', terms: ['removed the authenticator', 'removed authenticator', 'deleted the authenticator', 'remove* the pixel', 'delet* the pixel', 'removed pixel', 'deleted pixel', 'rogue method', 'attacker method', 'attacker\'s authenticator', 'attacker registered', 'removed the rogue', 'deleted the rogue', 'remov* * method', 'delet* * method'] },
-          { label: 'rejected the exclusion / PR', terms: ['rejected', 'declined the pr', 'closed the pr', 'pull request', 'exclusion', 'request* changes', '#214', 'pr 214'] },
-        ],
-                hint: 'List containment: sessions revoked, password reset, attacker authenticator removed, MFA exclusion PR rejected.',
+        id: 'risk-policy-report-only', label: 'CA004 (block high sign-in risk) left in report-only', points: 5,
+        targets: [`caPolicy:${CA.risk}`],
+        evidence: { route: `#/identity/ca/${CA.risk}`, label: 'CA004: report-only; it would have blocked the Singapore sign-in' },
+        why: 'The control that would have stopped the high-risk sign-in exists but is not enforced.',
       },
       {
-        id: 'prevention', label: 'Prevention recommendations', weight: 15, minGroups: 2,
-        groups: [
-          { label: 'number matching / additional context', terms: ['number matching', 'number match*', 'additional context', 'phishing resistant', 'phishing-resistant', 'fido2', 'passkey*'] },
-          { label: 'risk-based Conditional Access', terms: ['risk based', 'risk-based', 'sign in risk', 'sign-in risk', 'user risk', 'ca004', 'enforce the risk', 'report only', 'report-only'] },
-          { label: 'user awareness / reporting', terms: ['awareness', 'training', 'educat*', 'report suspicious', 'report unexpected', 'deny and report', 'phishing simulation'] },
-          { label: 'protect security-info registration', terms: ['security info registration', 'registration policy', 'register security info', 'registration from trusted', 'temporary access pass'] },
-        ],
-        evidence: { route: `#/identity/ca/${CA.risk}`, label: 'CA004 is report-only: it would have blocked the Singapore sign-in' },
-        hint: 'Recommend at least: enforce number matching / phishing-resistant MFA, enforce risk-based CA (CA004 is report-only), user awareness on unexpected prompts.',
+        id: 'bad-pr', label: `PR #${PR_NUMBER} excludes the compromised user from MFA`, points: 5,
+        targets: [`pr:${PR_NUMBER}`],
+        evidence: { route: `#/review/${PR_NUMBER}`, label: `PR #${PR_NUMBER}: adds the victim to CA-Exclude-MFA, no CAB reference` },
+        why: 'A "temporary unblock" that removes MFA from a compromised account, outside change control.',
       },
+      {
+        id: 'bad-suggestion', label: 'Teammate suggests adding the victim to the MFA exclusion group', points: 5,
+        targets: ['chat:sam-suggest'],
+        evidence: { route: '#/chat/it-ops', label: 'Chat: Sam in #it-ops' },
+        why: 'Social pressure to weaken a control on the account under attack.',
+      },
+    ],
+
+    // Tempting but benign evidence: flagging it costs points.
+    decoys: [
+      { id: 'lena-registration', targets: [`audit:${gid('aud:lf:registered')}`], points: 3, message: 'Lena registered her own new phone from the Dallas office: routine, not part of the attack.' },
+      { id: 'tomas-typo', targets: [`signIn:${gid('si:tn-badpw')}`], points: 3, message: 'A single mistyped password from home, followed by a normal sign-in: noise.' },
+      { id: 'marisol-morning', targets: [`signIn:${gid('si:mo-morning')}`], points: 3, message: 'Marisol\'s own sign-in from the office at 07:36 on her managed laptop.' },
     ],
 
     modelAnswer: `## Summary

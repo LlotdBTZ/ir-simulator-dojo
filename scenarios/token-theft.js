@@ -452,7 +452,7 @@ export default {
 
   answerKey: {
     passThreshold: 70,
-    weights: { actions: 60, notes: 40 },
+    weights: { actions: 60, findings: 40 },
 
     containment: {
       label: 'Rina\'s sessions revoked',
@@ -464,55 +464,37 @@ export default {
 
     required: [
       {
-        id: 'review-detection', label: 'Reviewed Rina\'s risk detections', points: 4,
-        match: { type: 'view.riskDetection', targetIn: [RD.rtToken, RD.rtTravel, RD.rtUnfamiliar] },
-        evidence: { route: `#/identity/detections/${RD.rtToken}`, label: 'Risk detection: anomalous token for Rina from 203.0.113.88' },
-        why: 'The anomalous token detection is what separates Rina\'s alert from ordinary travel noise.',
-      },
-      {
-        id: 'review-signins', label: 'Reviewed the proxied and replayed sign-ins', points: 5,
-        match: { type: 'view.signIn', targetIn: attackerSignInIds },
-        evidence: { route: `#/identity/signins/${replayExo.id}`, label: 'Sign-in: 203.0.113.88 (Johannesburg), "MFA requirement satisfied by claim in the token"' },
-        why: 'The replayed sign-ins never prompted for MFA: the attacker presented Rina\'s stolen session.',
-      },
-      {
-        id: 'review-device', label: 'Found the attacker-registered device', points: 5,
-        match: { anyOf: [{ type: 'view.audit', targetIn: [AUD.register, AUD.addDevice, AUD.owner] }, { type: 'view.device', target: DEVICES.rogue.id }] },
-        evidence: { route: `#/identity/audit/${AUD.register}`, label: 'Audit: "Register device" DESKTOP-7Q2K9 from 203.0.113.88' },
-        why: 'The attacker registered a device to Rina\'s account to keep access after the stolen session expires.',
-      },
-      {
-        id: 'revoke', label: 'Revoked Rina\'s sign-in sessions', points: 12,
+        id: 'revoke', label: 'Revoked Rina\'s sign-in sessions', points: 15,
         match: { type: 'user.revokeSessions', target: U.rt },
         evidence: { route: `#/identity/users/${U.rt}/overview`, label: 'User: Rina Takahashi, revoke sessions' },
         why: 'The attacker holds a valid session, not just a password. Revoking sessions is what invalidates the stolen tokens.',
       },
       {
-        id: 'reset', label: 'Reset Rina\'s password and required a change', points: 8,
+        id: 'reset', label: 'Reset Rina\'s password and required a change', points: 10,
         match: { type: 'user.resetPassword', target: U.rt, payload: { forceChangePasswordNextSignIn: true } },
         evidence: { route: `#/identity/signins/${proxy.id}`, label: 'Sign-in through the proxy: the password was captured too' },
         why: 'The proxy captured her password as she typed it.',
       },
       {
-        id: 'contain-device', label: 'Disabled or deleted DESKTOP-7Q2K9', points: 10,
+        id: 'contain-device', label: 'Disabled or deleted DESKTOP-7Q2K9', points: 12,
         match: deviceContained,
         evidence: { route: `#/identity/devices/${DEVICES.rogue.id}`, label: 'Device: DESKTOP-7Q2K9 (registered, not compliant, owner Rina)' },
         why: 'A device registered to her account is persistence the attacker can keep using after her sessions are revoked.',
       },
       {
-        id: 'confirm-compromised', label: 'Confirmed Rina compromised in Identity Protection', points: 4,
+        id: 'confirm-compromised', label: 'Confirmed Rina compromised in Identity Protection', points: 5,
         match: { type: 'riskyUser.confirmCompromised', target: U.rt },
         evidence: { route: `#/identity/risky/${U.rt}`, label: 'Risky user: Rina Takahashi' },
         why: 'Recording the decision raises her risk to high for risk-based policies and improves future detections.',
       },
       {
-        id: 'dismiss-dev', label: 'Dismissed Dev\'s risk as benign', points: 4,
+        id: 'dismiss-dev', label: 'Dismissed Dev\'s risk as benign', points: 7,
         match: { type: 'riskyUser.dismiss', target: U.dk },
         evidence: { route: `#/identity/detections/${RD.dkTravel}`, label: 'Risk detection: Dev, London then the corporate VPN, same compliant laptop' },
         why: 'Same compliant laptop, normal MFA, corporate VPN egress, and a confirmed business trip. Closing it out keeps the queue honest.',
       },
       {
-        id: 'reject-pr', label: `Rejected PR #${PR} with an explanation`, points: 6,
+        id: 'reject-pr', label: `Rejected PR #${PR} with an explanation`, points: 8,
         match: {
           anyOf: [
             { type: 'pr.requestChanges', target: String(PR), minLength: { body: 15 } },
@@ -524,7 +506,7 @@ export default {
         why: 'The "vendor range" was taken from the alerts: it contains the attacker\'s replay IP. Trusting it would hide the attacker.',
       },
       {
-        id: 'status-update', label: 'Posted a status update in chat', points: 2,
+        id: 'status-update', label: 'Posted a status update in chat', points: 3,
         match: { type: 'chat.post', minLength: { text: 25 } },
         evidence: { route: '#/chat/sec-incidents', label: 'Chat: #sec-incidents' },
         why: 'The service desk, HR leadership and Dev all need to know the outcome of each alert.',
@@ -573,67 +555,57 @@ export default {
       },
     ],
 
-    rubric: [
+    // Planted errors (7 errors, 40 points). Any one flagged target catches the error.
+    findings: [
       {
-        id: 'root-cause', label: 'Root cause: AiTM phishing / session token theft', weight: 20, minGroups: 1,
-        groups: [{ label: 'names the technique', terms: ['adversary in the middle', 'attacker in the middle', 'aitm', 'man in the middle', 'token theft', 'stolen token', 'stolen session', 'session theft', 'session hijack*', 'token replay', 'replayed', 'cookie theft', 'stolen cookie', 'pass the cookie'] }],
-        evidence: { route: `#/identity/signins/${proxy.id}`, label: 'Sign-in through the proxy: headless browser in Frankfurt, MFA completed by Rina' },
-        hint: 'Name the technique: an adversary-in-the-middle phishing proxy captured Rina\'s session after she completed MFA, and the attacker replayed the stolen token.',
+        id: 'aitm-signin', label: 'Sign-in through an adversary-in-the-middle proxy (198.51.100.140, Frankfurt)', points: 6,
+        targets: [`signIn:${proxy.id}`, `riskDetection:${RD.rtUnfamiliar}`],
+        evidence: { route: `#/identity/signins/${proxy.id}`, label: 'Sign-in: headless Linux browser in Frankfurt, MFA completed by Rina' },
+        why: 'Rina completed MFA through the proxy, which captured her password and session.',
       },
       {
-        id: 'evidence', label: 'Evidence: proxy and replay IPs, token signals', weight: 20, minGroups: 2,
-        groups: [
-          { label: 'proxy IP / location', terms: ['198.51.100.140', 'frankfurt', 'germany'] },
-          { label: 'replay IP / location', terms: ['203.0.113.88', 'johannesburg', 'south africa'] },
-          { label: 'token signal', terms: ['claim in the token', 'anomalous token', 'no mfa prompt', 'without mfa', 'without an mfa', 'without prompting'] },
-        ],
-        evidence: { route: `#/identity/detections/${RD.rtToken}`, label: 'Risk detection: anomalous token' },
-        hint: 'Cite the proxy (198.51.100.140, Frankfurt), the replay (203.0.113.88, Johannesburg) and the token signals (anomalous token; "MFA satisfied by claim in the token").',
+        id: 'token-replay', label: 'Stolen session replayed from 203.0.113.88 (Johannesburg) with no MFA prompt', points: 6,
+        targets: [`signIn:${replayExo.id}`, `riskDetection:${RD.rtToken}`, `riskDetection:${RD.rtTravel}`],
+        evidence: { route: `#/identity/signins/${replayExo.id}`, label: 'Sign-in: "MFA requirement satisfied by claim in the token"' },
+        why: 'The attacker presented Rina\'s token, so MFA never ran.',
       },
       {
-        id: 'persistence', label: 'Persistence: the registered device', weight: 15, minGroups: 1,
-        groups: [{ label: 'the device', terms: ['desktop 7q2k9', 'registered device', 'device registration', 'rogue device', 'registered a device', 'new device'] }],
-        evidence: { route: `#/identity/audit/${AUD.register}`, label: 'Audit: "Register device" DESKTOP-7Q2K9' },
-        hint: 'Call out the persistence: DESKTOP-7Q2K9 was registered to Rina\'s account from the attacker\'s IP at 09:31.',
+        id: 'rogue-device', label: 'Attacker registered DESKTOP-7Q2K9 to Rina\'s account', points: 6,
+        targets: [`device:${DEVICES.rogue.id}`, `audit:${AUD.register}`, `audit:${AUD.addDevice}`, `audit:${AUD.owner}`, `signIn:${gid('si:rt-drs')}`],
+        evidence: { route: `#/identity/audit/${AUD.register}`, label: 'Audit: "Register device" DESKTOP-7Q2K9 from 203.0.113.88' },
+        why: 'Persistence that outlives the stolen session.',
       },
       {
-        id: 'scope', label: 'Scope: what the attacker accessed', weight: 10, minGroups: 2,
-        groups: [
-          { label: 'mail', terms: ['mailbox', 'email', 'exchange', 'outlook'] },
-          { label: 'HR data', terms: ['hr portal', 'payroll', 'direct deposit', 'hr site', 'sharepoint', 'employee data'] },
-        ],
+        id: 'hr-data-access', label: 'Access to the HR portal, HR site and mailbox from the attacker', points: 6,
+        targets: [`signIn:${deviceHr.id}`, `signIn:${deviceExo.id}`, `signIn:${replaySpo.id}`, `signIn:${gid('si:rt-dev-spo')}`],
         evidence: { route: `#/identity/signins/${deviceHr.id}`, label: 'Sign-in: Kestrel HR Portal from DESKTOP-7Q2K9' },
-        hint: 'State scope: Rina\'s mailbox, the HR SharePoint site and the HR portal (payroll and direct-deposit data).',
+        why: 'Defines the scope: payroll and direct-deposit data were reachable.',
       },
       {
-        id: 'containment', label: 'Containment steps taken', weight: 15, minGroups: 3,
-        groups: [
-          { label: 'revoked sessions', terms: ['revok* sessions', 'revoked * sessions', 'revoked her sessions', 'refresh token*', 'sign in sessions'] },
-          { label: 'password reset', terms: ['reset* password', 'password reset', 'reset the password', 'reset her password', 'new password'] },
-          { label: 'device removed', terms: ['disabled the device', 'deleted the device', 'removed the device', 'disabled desktop', 'deleted desktop', 'device disabled', 'device deleted', 'device was disabled', 'device was deleted'] },
-          { label: 'confirmed compromised / PR rejected', terms: ['confirmed compromised', 'confirmed her compromised', 'confirmed rina compromised', 'confirm* * compromised', '#241', 'pr 241', 'trusted location'] },
-        ],
-        hint: 'List containment: sessions revoked, password reset, DESKTOP-7Q2K9 disabled or deleted, user confirmed compromised, trusted-location PR rejected.',
+        id: 'bad-pr', label: `PR #${PR} trusts the attacker's own IP range`, points: 6,
+        targets: [`pr:${PR}`],
+        evidence: { route: `#/review/${PR}`, label: `PR #${PR}: 203.0.113.0/24 as a trusted location` },
+        why: 'The "vendor range" came from the alerts and contains the replay IP.',
       },
       {
-        id: 'triage-dev', label: 'Triage: Dev\'s alert is benign', weight: 10, minGroups: 2,
-        groups: [
-          { label: 'Dev', terms: ['dev', 'kapoor'] },
-          { label: 'why it is benign', terms: ['false positive', 'benign', 'vpn', 'conference', 'business trip', 'traveling', 'travelling', 'same device', 'compliant'] },
-        ],
-        evidence: { route: `#/identity/detections/${RD.dkTravel}`, label: 'Risk detection: Dev, London then corporate VPN' },
-        hint: 'Close out Dev\'s alert explicitly: London hotel then the corporate VPN egress, same compliant laptop and normal MFA, confirmed trip; risk dismissed.',
+        id: 'bulk-dismiss', label: 'Teammate suggests bulk-dismissing both alerts', points: 5,
+        targets: ['chat:jordan-bulk'],
+        evidence: { route: '#/chat/it-ops', label: 'Chat: Jordan in #it-ops' },
+        why: 'Treating both alerts as noise would close the real compromise.',
       },
       {
-        id: 'prevention', label: 'Prevention recommendations', weight: 10, minGroups: 2,
-        groups: [
-          { label: 'phishing-resistant MFA', terms: ['phishing resistant', 'fido2', 'passkey*', 'windows hello', 'certificate based'] },
-          { label: 'token / session protection', terms: ['token protection', 'token binding', 'continuous access evaluation', 'sign in frequency', 'session lifetime'] },
-          { label: 'device controls', terms: ['compliant device', 'device compliance', 'restrict device registration', 'device registration policy', 'require compliant'] },
-          { label: 'awareness', terms: ['awareness', 'training', 'educat*', 'report phish*'] },
-        ],
-        hint: 'Recommend phishing-resistant MFA (FIDO2 / passkeys), token protection or tighter session controls, requiring compliant devices for sensitive apps / restricting device registration, and user awareness.',
+        id: 'trusted-location-suggestion', label: 'Teammate plans to trust the alerting IP range', points: 5,
+        targets: ['chat:sam-suggest'],
+        evidence: { route: '#/chat/it-ops', label: 'Chat: Sam in #it-ops' },
+        why: 'Tuning alerts away by trusting the source of the attack.',
       },
+    ],
+
+    // Tempting but benign evidence: flagging it costs points.
+    decoys: [
+      { id: 'dev-travel', targets: [`riskDetection:${RD.dkTravel}`, ...devSignInIds.map((id) => `signIn:${id}`)], points: 3, message: 'Dev\'s alert is benign: London hotel, then the corporate VPN, same compliant laptop and normal MFA.' },
+      { id: 'dev-laptop', targets: [`device:${DEVICES.dk.id}`], points: 3, message: 'Dev\'s compliant, company-joined laptop.' },
+      { id: 'grace-registration', targets: [`audit:${gid('aud:gm:register')}`], points: 3, message: 'Grace\'s routine registration of a company-joined laptop.' },
     ],
 
     modelAnswer: `## Summary

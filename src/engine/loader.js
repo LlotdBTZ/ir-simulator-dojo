@@ -1,6 +1,6 @@
 // Scenario loader: validates a scenario module's shape and returns a normalized copy.
 // Validation errors are collected and thrown together so authors can fix them in one pass.
-import { handlers } from './actions.js';
+import { handlers, FLAG_KINDS } from './actions.js';
 
 export class ScenarioError extends Error {
   constructor(id, problems) {
@@ -56,10 +56,10 @@ export function validateScenario(scn) {
 
   const ak = scn.answerKey;
   if (typeof ak.passThreshold !== 'number') problems.push('answerKey.passThreshold must be a number');
-  if (!ak.weights || typeof ak.weights.actions !== 'number' || typeof ak.weights.notes !== 'number') {
-    problems.push('answerKey.weights needs numeric "actions" and "notes"');
-  } else if (ak.weights.actions + ak.weights.notes !== 100) {
-    problems.push('answerKey.weights.actions + weights.notes must equal 100');
+  if (!ak.weights || typeof ak.weights.actions !== 'number' || typeof ak.weights.findings !== 'number') {
+    problems.push('answerKey.weights needs numeric "actions" and "findings"');
+  } else if (ak.weights.actions + ak.weights.findings !== 100) {
+    problems.push('answerKey.weights.actions + weights.findings must equal 100');
   }
   const reqIds = new Set();
   (ak.required ?? []).forEach((r, i) => {
@@ -80,19 +80,65 @@ export function validateScenario(scn) {
     checkMatcher(d.match, `answerKey.deductions[${i}].match`, problems);
     if (d.unlessPrecededBy) checkMatcher(d.unlessPrecededBy, `answerKey.deductions[${i}].unlessPrecededBy`, problems);
   });
-  (ak.rubric ?? []).forEach((c, i) => {
-    if (!c.id || typeof c.weight !== 'number' || !Array.isArray(c.groups) || !c.groups.length) {
-      problems.push(`answerKey.rubric[${i}]: needs id, weight and a non-empty groups array`);
-    } else {
-      c.groups.forEach((g, j) => {
-        if (!Array.isArray(g.terms) || !g.terms.length) problems.push(`answerKey.rubric[${i}].groups[${j}]: needs terms`);
-      });
+  // Planted errors and decoys: every target must point at evidence that exists in the scenario.
+  const known = evidenceKeys(scn);
+  const checkTargets = (targets, where) => {
+    if (!Array.isArray(targets) || !targets.length) return problems.push(`${where}: needs a non-empty targets array`);
+    for (const t of targets) {
+      const [kind] = String(t).split(':');
+      if (!FLAG_KINDS.includes(kind)) problems.push(`${where}: unknown target kind in "${t}"`);
+      else if (!known.has(t)) problems.push(`${where}: target "${t}" does not exist in the scenario`);
     }
+  };
+  if (!Array.isArray(ak.findings) || !ak.findings.length) {
+    problems.push('answerKey.findings: needs at least one planted error');
+  } else {
+    ak.findings.forEach((f, i) => {
+      if (!f.id || !f.label || typeof f.points !== 'number') problems.push(`answerKey.findings[${i}]: needs id, label, points`);
+      checkTargets(f.targets, `answerKey.findings[${i}]`);
+    });
+    const total = ak.findings.reduce((n, f) => n + (f.points ?? 0), 0);
+    if (ak.weights && total !== ak.weights.findings) problems.push(`answerKey.findings points must sum to weights.findings (${total} ≠ ${ak.weights.findings})`);
+    const seen = new Map();
+    ak.findings.forEach((f) => (f.targets ?? []).forEach((t) => {
+      if (seen.has(t)) problems.push(`answerKey.findings: target "${t}" belongs to both "${seen.get(t)}" and "${f.id}"`);
+      seen.set(t, f.id);
+    }));
+  }
+  (ak.decoys ?? []).forEach((d, i) => {
+    if (!d.id || !d.message) problems.push(`answerKey.decoys[${i}]: needs id and message`);
+    checkTargets(d.targets, `answerKey.decoys[${i}]`);
   });
   if (!ak.modelAnswer) problems.push('answerKey.modelAnswer is required');
 
   if (problems.length) throw new ScenarioError(id, problems);
   return scn;
+}
+
+/** Every "kind:id" key a responder could flag in this scenario (seed objects and timeline events). */
+export function evidenceKeys(scn) {
+  const seed = scn.seed ?? {};
+  const keys = new Set(['consentSettings:authorizationPolicy']);
+  const add = (kind, items, idOf = (x) => x.id) => (items ?? []).forEach((x) => keys.add(`${kind}:${idOf(x)}`));
+  add('signIn', seed.signIns);
+  add('audit', seed.directoryAudits);
+  add('user', seed.users);
+  add('authMethod', (seed.users ?? []).flatMap((u) => u.authenticationMethods ?? []));
+  add('group', seed.groups);
+  add('caPolicy', seed.conditionalAccessPolicies);
+  add('servicePrincipal', seed.servicePrincipals);
+  add('grant', seed.oauth2PermissionGrants);
+  add('device', seed.devices);
+  add('riskDetection', seed.riskDetections);
+  add('pr', seed.pullRequests, (p) => p.number);
+  add('chat', seed.chat?.messages);
+  add('ticketComment', (seed.tickets ?? []).flatMap((t) => t.comments ?? []));
+  for (const ev of scn.timeline ?? []) {
+    if (ev.type === 'pr.open') keys.add(`pr:${ev.pr.number}`);
+    if (ev.type === 'chat.message' && ev.id) keys.add(`chat:${ev.id}`);
+    if (ev.type === 'ticket.comment' && ev.id) keys.add(`ticketComment:${ev.id}`);
+  }
+  return keys;
 }
 
 /** Validate and return a defensive copy so a running engine can never alter the module's data. */

@@ -85,13 +85,14 @@ test('loader reports every problem in an invalid scenario', () => {
   const bad = miniScenario();
   bad.timeline.push({ at: 1, type: 'explode' });
   bad.answerKey.required.push({ id: 'x', label: 'x', points: 1, match: { type: 'user.teleport' } });
-  bad.answerKey.weights.notes = 10;
+  bad.answerKey.weights.findings = 10;
+  bad.answerKey.findings.push({ id: 'f2', label: 'Ghost', points: 0, targets: ['signIn:does-not-exist'] });
   try {
     validateScenario(bad);
     assert.fail('expected ScenarioError');
   } catch (e) {
     assert.ok(e instanceof ScenarioError);
-    assert.equal(e.problems.length, 3);
+    assert.equal(e.problems.length, 5); // event type, action type, weights sum, missing target, findings points sum
   }
 });
 

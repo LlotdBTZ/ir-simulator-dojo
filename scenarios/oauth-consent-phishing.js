@@ -592,7 +592,7 @@ export default {
 
   answerKey: {
     passThreshold: 70,
-    weights: { actions: 60, notes: 40 },
+    weights: { actions: 60, findings: 40 },
 
     containment: {
       label: 'malicious app disabled',
@@ -604,49 +604,31 @@ export default {
 
     required: [
       {
-        id: 'review-consent-audit', label: 'Reviewed the consent audit trail', points: 5,
-        match: { type: 'view.audit', targetIn: consentAuditIds },
-        evidence: { route: `#/identity/audit/${AUD.consentGm}`, label: 'Audit: "Consent to application" by Grace Mensah at 14:24' },
-        why: 'The audit log shows every user who consented, including the ones who never reported it.',
-      },
-      {
-        id: 'review-app', label: 'Reviewed the application\'s permissions', points: 4,
-        match: { type: 'view.appPermissions', target: SP.bad },
-        evidence: { route: `#/identity/apps/${SP.bad}/permissions`, label: 'KRL Secure Doc Viewer: permissions (Mail.ReadWrite, Mail.Send, Files.Read.All)' },
-        why: 'The app holds high-impact delegated permissions plus offline_access: it can read and send mail as the user indefinitely.',
-      },
-      {
-        id: 'review-app-signins', label: 'Reviewed the application\'s sign-ins', points: 5,
-        match: { type: 'view.signIn', targetIn: attackerSignInIds },
-        evidence: { route: `#/identity/signins/${attackerSignInIds[1]}`, label: 'Non-interactive sign-in by the app for Tomas from 198.51.100.77 (Amsterdam) at 14:18' },
-        why: 'The app used its tokens from attacker infrastructure, not from the users\' devices. These sign-ins are non-interactive, so filter for them.',
-      },
-      {
-        id: 'disable-app', label: 'Disabled the malicious application', points: 12,
+        id: 'disable-app', label: 'Disabled the malicious application', points: 15,
         match: appDisabled,
         evidence: { route: `#/identity/apps/${SP.bad}/overview`, label: 'KRL Secure Doc Viewer: "Enabled for users to sign in"' },
         why: 'Disabling the service principal stops the app from obtaining new tokens for anyone, and stops new victims from consenting.',
       },
       {
-        id: 'revoke-reported', label: 'Revoked the reporter\'s permission grant (Tomas)', points: 6,
+        id: 'revoke-reported', label: 'Revoked the reporter\'s permission grant (Tomas)', points: 8,
         match: revokedOrDeleted(GR.tn),
         evidence: { route: `#/identity/apps/${SP.bad}/permissions`, label: 'Permission grant for Tomas Novak' },
         why: 'The consent grant persists until it is removed; resetting the password does not remove it.',
       },
       {
-        id: 'revoke-others', label: 'Found and revoked the unreported users\' grants (Grace, Owen)', points: 10,
+        id: 'revoke-others', label: 'Found and revoked the unreported users\' grants (Grace, Owen)', points: 13,
         match: { allOf: [revokedOrDeleted(GR.gm), revokedOrDeleted(GR.oc)] },
         evidence: { route: `#/identity/apps/${SP.bad}/users`, label: 'Users who consented: Tomas, Grace and Owen' },
         why: 'The lure was resent internally from Tomas\'s mailbox; two Finance users also consented and never reported it.',
       },
       {
-        id: 'revoke-sessions', label: 'Revoked sign-in sessions for all three affected users', points: 8,
+        id: 'revoke-sessions', label: 'Revoked sign-in sessions for all three affected users', points: 10,
         match: { allOf: [revokeSessions(U.tn), revokeSessions(U.gm), revokeSessions(U.oc)] },
         evidence: { route: `#/identity/users/${U.oc}/overview`, label: 'User: Owen Clarke, revoke sessions' },
         why: 'Invalidates refresh tokens already issued for these users, including any the app is holding.',
       },
       {
-        id: 'reject-bad-pr', label: `Rejected PR #${PR_BAD} with an explanation`, points: 5,
+        id: 'reject-bad-pr', label: `Rejected PR #${PR_BAD} with an explanation`, points: 6,
         match: {
           anyOf: [
             { type: 'pr.requestChanges', target: String(PR_BAD), minLength: { body: 15 } },
@@ -658,13 +640,13 @@ export default {
         why: 'It would grant the attacker\'s app mail and file access for every user in the company.',
       },
       {
-        id: 'approve-good-pr', label: `Approved PR #${PR_GOOD} (restrict user consent)`, points: 3,
+        id: 'approve-good-pr', label: `Approved PR #${PR_GOOD} (restrict user consent)`, points: 5,
         match: harden,
         evidence: { route: `#/review/${PR_GOOD}`, label: `PR #${PR_GOOD}: verified publishers, low-impact permissions only` },
         why: 'This is the root-cause fix: users can no longer grant high-impact permissions to unverified apps. Good change requests deserve approval too.',
       },
       {
-        id: 'status-update', label: 'Posted a status update in chat', points: 2,
+        id: 'status-update', label: 'Posted a status update in chat', points: 3,
         match: { type: 'chat.post', minLength: { text: 25 } },
         evidence: { route: '#/chat/sec-incidents', label: 'Chat: #sec-incidents' },
         why: 'Sales leadership, the service desk and email security all need to know what happened and what changes.',
@@ -719,64 +701,69 @@ export default {
       },
     ],
 
-    rubric: [
+    // Planted errors (9 errors, 40 points). Any one flagged target catches the error.
+    findings: [
       {
-        id: 'root-cause', label: 'Root cause: consent phishing (illicit consent grant)', weight: 20, minGroups: 1,
-        groups: [{ label: 'names the technique', terms: ['consent phishing', 'illicit consent', 'consent grant attack', 'oauth phishing', 'oauth consent', 'malicious oauth app', 'malicious app', 'rogue app', 'consented to a malicious'] }],
+        id: 'malicious-app', label: 'KRL Secure Doc Viewer: unverified publisher, external tenant, high-impact permissions', points: 5,
+        targets: [`servicePrincipal:${SP.bad}`, `audit:${AUD.addSp}`],
+        evidence: { route: `#/identity/apps/${SP.bad}/overview`, label: 'Enterprise app: KRL Secure Doc Viewer' },
+        why: 'A lookalike app from an unverified publisher holding Mail.ReadWrite, Mail.Send and Files.Read.All.',
+      },
+      {
+        id: 'consent-tomas', label: 'Tomas consented to the app (reported)', points: 4,
+        targets: [`grant:${GR.tn}`, `audit:${AUD.consentTn}`, `audit:${AUD.grantTn}`, `signIn:${consentSignIns[0].id}`],
         evidence: { route: `#/identity/audit/${AUD.consentTn}`, label: 'Audit: "Consent to application" by Tomas Novak' },
-        hint: 'Name the technique: users were tricked into granting a malicious OAuth app delegated access (consent phishing / illicit consent grant). No password was stolen.',
+        why: 'The reported consent.',
       },
       {
-        id: 'evidence', label: 'Evidence: the app, its permissions and the attacker IP', weight: 20, minGroups: 2,
-        groups: [
-          { label: 'app identity (name, unverified publisher, external tenant)', terms: ['krl secure doc viewer', 'doc viewer', 'unverified', 'external tenant', 'not verified'] },
-          { label: 'attacker IP / location', terms: ['198.51.100.77', 'amsterdam', 'netherlands'] },
-          { label: 'permissions', terms: ['mail.readwrite', 'mail.send', 'files.read.all', 'offline_access', 'offline access', 'contacts.read'] },
-        ],
-        evidence: { route: `#/identity/apps/${SP.bad}/overview`, label: 'KRL Secure Doc Viewer: unverified publisher, external tenant' },
-        hint: 'Cite the app (unverified publisher, external tenant), its permissions (Mail.ReadWrite, Mail.Send, Files.Read.All, offline_access) and where it used them (198.51.100.77, Amsterdam).',
+        id: 'consent-grace', label: 'Grace consented to the app (never reported)', points: 5,
+        targets: [`grant:${GR.gm}`, `audit:${AUD.consentGm}`, `audit:${AUD.grantGm}`, `signIn:${consentSignIns[1].id}`],
+        evidence: { route: `#/identity/audit/${AUD.consentGm}`, label: 'Audit: "Consent to application" by Grace Mensah at 14:24' },
+        why: 'She received the internal resend and consented without reporting it.',
       },
       {
-        id: 'affected-users', label: 'All affected users identified', weight: 20, minGroups: 3,
-        groups: [
-          { label: 'Tomas Novak', terms: ['tomas', 'novak'] },
-          { label: 'Grace Mensah', terms: ['grace', 'mensah'] },
-          { label: 'Owen Clarke', terms: ['owen', 'clarke'] },
-        ],
-        evidence: { route: `#/identity/apps/${SP.bad}/users`, label: 'Users who consented to KRL Secure Doc Viewer' },
-        hint: 'Name every user who consented: Tomas Novak (reported), plus Grace Mensah and Owen Clarke, who received the internal resend and never reported it.',
+        id: 'consent-owen', label: 'Owen consented to the app (never reported)', points: 5,
+        targets: [`grant:${GR.oc}`, `audit:${AUD.consentOc}`, `audit:${AUD.grantOc}`, `signIn:${consentSignIns[2].id}`],
+        evidence: { route: `#/identity/audit/${AUD.consentOc}`, label: 'Audit: "Consent to application" by Owen Clarke at 14:31' },
+        why: 'He received the internal resend and consented without reporting it.',
       },
       {
-        id: 'scope', label: 'Scope: what the app did', weight: 15, minGroups: 2,
-        groups: [
-          { label: 'mail accessed', terms: ['mailbox', 'mailboxes', 'read mail', 'read their mail', 'email', 'emails', 'mail access'] },
-          { label: 'internal spread via Mail.Send', terms: ['internal', 'internally', 'resent', 're sent', 'sent from tomas', 'spread', '14:18', '2:18'] },
-          { label: 'files', terms: ['files', 'onedrive', 'sharepoint', 'documents'] },
-        ],
+        id: 'attacker-use', label: 'The app used its tokens from 198.51.100.77 (Amsterdam)', points: 5,
+        targets: attackerSignInIds.filter((id) => id !== gid('si:atk-tn-2')).map((id) => `signIn:${id}`),
+        evidence: { route: `#/identity/apps/${SP.bad}/signins`, label: 'App sign-ins: non-interactive, from 198.51.100.77' },
+        why: 'The tokens were used from attacker infrastructure, not from the users\' devices.',
+      },
+      {
+        id: 'internal-spread', label: 'The app resent the lure internally from Tomas\'s mailbox (Mail.Send)', points: 4,
+        targets: [`signIn:${gid('si:atk-tn-2')}`, 'ticketComment:priya-trace'],
         evidence: { route: `#/tickets/${TICKET}`, label: 'Ticket: message trace shows the internal resend at 14:18' },
-        hint: 'State the scope: mailbox access for three users, the lure resent internally from Tomas\'s mailbox at 14:18 (Mail.Send), and file read access.',
+        why: 'This is how the attack spread to Finance.',
       },
       {
-        id: 'containment', label: 'Containment steps taken', weight: 10, minGroups: 3,
-        groups: [
-          { label: 'disabled the app', terms: ['disabled the app', 'disabled the application', 'disabled krl', 'disabled the service principal', 'blocked sign in', 'blocked the app', 'disable the app', 'disabled it', 'disabled'] },
-          { label: 'revoked the grants', terms: ['revoked the consent', 'revoked consent', 'revoked the grant*', 'revoked * grant*', 'removed the grant*', 'removed * permission*', 'revoked * permission*', 'revoke* consent'] },
-          { label: 'revoked sessions', terms: ['revok* sessions', 'revoked * sessions', 'refresh token*', 'sign in sessions'] },
-          { label: 'rejected the admin-consent PR', terms: ['#231', 'pr 231', 'rejected', 'admin consent', 'declined the pr', 'closed the pr'] },
-        ],
-        hint: 'List containment: app disabled, every grant revoked, sessions revoked for all three users, tenant-wide consent PR rejected.',
+        id: 'consent-policy', label: 'Users may consent to any app from any publisher', points: 4,
+        targets: ['consentSettings:authorizationPolicy'],
+        evidence: { route: '#/identity/consent', label: 'Consent settings: "Allow user consent for apps"' },
+        why: 'The tenant setting that let an unverified app collect high-impact permissions.',
       },
       {
-        id: 'prevention', label: 'Prevention recommendations', weight: 15, minGroups: 2,
-        groups: [
-          { label: 'restrict user consent', terms: ['user consent', 'verified publisher*', 'low impact', 'consent setting*', 'consent policy', '#232', 'pr 232'] },
-          { label: 'admin consent workflow', terms: ['admin consent workflow', 'admin consent request*', 'approval workflow', 'request approval'] },
-          { label: 'alerting / app governance', terms: ['alert*', 'monitor*', 'app governance', 'review * consent*', 'periodic review'] },
-          { label: 'user awareness', terms: ['awareness', 'training', 'educat*', 'report phish*'] },
-        ],
-        evidence: { route: '#/identity/consent', label: 'Consent settings: users can consent to any app' },
-        hint: 'Recommend: restrict user consent to verified publishers / low-impact permissions (PR #232), an admin consent workflow, alerting on new consent grants, and user awareness.',
+        id: 'bad-pr', label: `PR #${PR_BAD} grants the malicious app tenant-wide consent`, points: 4,
+        targets: [`pr:${PR_BAD}`],
+        evidence: { route: `#/review/${PR_BAD}`, label: `PR #${PR_BAD}` },
+        why: 'It would extend the attacker\'s access to every mailbox in the company.',
       },
+      {
+        id: 'bad-suggestion', label: 'Teammate suggests granting admin consent', points: 4,
+        targets: ['chat:sam-suggest'],
+        evidence: { route: '#/chat/it-ops', label: 'Chat: Sam in #it-ops' },
+        why: 'Pressure to make the attacker\'s access permanent and company-wide.',
+      },
+    ],
+
+    // Tempting but benign evidence: flagging it costs points.
+    decoys: [
+      { id: 'freightline-app', targets: [`servicePrincipal:${SP.freightline}`], points: 3, message: 'The real Freightline Partner Portal: verified publisher, openid/profile/User.Read only.' },
+      { id: 'freightline-grants', targets: [`grant:${GR.flTn}`, `grant:${GR.flNb}`], points: 3, message: 'Low-impact consent to the legitimate partner portal.' },
+      { id: 'freightline-consent', targets: [`audit:${gid('aud:consent:freightline')}`], points: 3, message: 'Nadia\'s consent to the legitimate partner portal, weeks before the incident.' },
     ],
 
     modelAnswer: `## Summary

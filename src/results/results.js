@@ -22,6 +22,8 @@ const ACTION_LABELS = {
   'riskyUser.dismiss': () => 'Dismissed user risk',
   'device.setAccountEnabled': (p) => (p.enabled ? 'Enabled device' : 'Disabled device'),
   'device.delete': () => 'Deleted device',
+  'finding.flag': () => 'Flagged finding',
+  'finding.unflag': () => 'Removed flag',
   'ticket.comment': () => 'Commented on ticket',
   'ticket.setStatus': (p) => `Set ticket status: ${p.status}`,
   'ticket.close': () => 'Closed ticket',
@@ -94,6 +96,9 @@ export function describeTarget(entry, engine) {
       const d = s.riskDetection(entry.target);
       return d ? `${d.userDisplayName}: ${d.riskEventType} (${d.ipAddress ?? ''})` : entry.target;
     }
+    case 'finding.flag':
+    case 'finding.unflag':
+      return p.label ?? entry.target;
     case 'tenant.setUserConsent':
     case 'view.consentSettings':
       return 'Tenant user consent settings';
@@ -119,6 +124,7 @@ export function describeTarget(entry, engine) {
 function spName(engine, id) {
   return engine.select.servicePrincipal(id)?.displayName ?? engine.scenario.seed.servicePrincipals?.find((x) => x.id === id)?.displayName ?? id;
 }
+const MISS_KINDS = { finding: ['Missed error', 'bad'], 'false-positive': ['False positive', 'warn'], order: ['Order', 'warn'], action: ['Action', 'bad'] };
 const truncate = (t = '', n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 function scoreRing(score, pass) {
@@ -191,7 +197,7 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
             stat('Time to containment', ttc ? fmtDuration(ttc.seconds) : 'Not contained', ttc ? `ticket opened → ${ttc.label}` : `never reached: ${engine.scenario.answerKey.containment?.label ?? 'containment'}`),
             stat('Attacker dwell time', ttc?.dwellSeconds ? fmtDuration(ttc.dwellSeconds) : '—', ttc?.compromiseLabel ? `from ${ttc.compromiseLabel}` : null),
             stat('Actions', `${r.breakdown.actions.score} / ${r.breakdown.actions.max}`, r.breakdown.actions.penalties ? `−${r.breakdown.actions.penalties} pts in penalties` : 'no penalties'),
-            stat('Closure notes', `${r.breakdown.notes.score} / ${r.breakdown.notes.max}`, `graded by ${r.grader.notes}`))),
+            stat('Errors caught', `${r.breakdown.findings.caught} / ${r.breakdown.findings.total}`, `${r.breakdown.findings.score} / ${r.breakdown.findings.max} pts${r.breakdown.findings.penalty ? ` · −${r.breakdown.findings.penalty} false positives` : ''}`))),
         h('div', { class: 'r-hero-actions' },
           button('Replay scenario', { kind: 'primary', ico: 'replay', onClick: onReplay, test: 'replay' }),
           h('a', { class: 'btn', href: '#/identity/signins' }, 'Review the environment'),
@@ -214,7 +220,7 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
           r.misses.length
             ? h('ul', { class: 'r-list' }, r.misses.map((m) =>
               h('li', null,
-                h('div', { class: 'row', style: { gap: '6px' } }, badge(m.kind === 'notes' ? 'Notes' : m.kind === 'order' ? 'Order' : 'Action', m.kind === 'order' ? 'warn' : m.kind === 'notes' ? 'info' : 'bad'), h('strong', null, m.label)),
+                h('div', { class: 'row', style: { gap: '6px' } }, badge(MISS_KINDS[m.kind]?.[0] ?? 'Action', MISS_KINDS[m.kind]?.[1] ?? 'bad'), h('strong', null, m.label)),
                 m.detail ? h('p', null, m.detail) : null,
                 evidenceLink(m.evidence))))
             : h('p', { class: 'muted' }, 'Nothing missed. Excellent work.'))),
@@ -243,16 +249,22 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
                   h('td', null, o.message),
                   h('td', { class: 'num muted' }, fmtClock(o.at, tz)),
                   h('td', { class: 'num' }, `−${o.points}`)))))),
-          h('div', null,
-            h('h3', null, `Closure notes rubric (${r.breakdown.notes.score} / ${r.breakdown.notes.max})`),
+          h('div', { dataset: { test: 'findings-breakdown' } },
+            h('h3', null, `Planted errors caught: ${r.breakdown.findings.caught} of ${r.breakdown.findings.total} (${r.breakdown.findings.score} / ${r.breakdown.findings.max})`),
             h('table', { class: 'table' },
               h('tbody', null,
-                r.notes.concepts.map((c) => h('tr', null,
-                  h('td', { style: { width: '28px' } }, c.credit >= 1 ? h('span', { class: 'tick ok' }, '✓') : c.credit > 0 ? h('span', { class: 'tick warn' }, '◐') : h('span', { class: 'tick bad' }, '✗')),
-                  h('td', null, c.label, c.matchedGroups.length ? h('div', { class: 'muted small' }, 'matched: ', c.matchedGroups.map((g) => `"${g.term}"`).join(', ')) : null),
-                  h('td', { class: 'num' }, `${Math.round(c.credit * 100)}%`))))))),
+                r.findings.findings.map((f) => h('tr', null,
+                  h('td', { style: { width: '28px' } }, f.caught ? h('span', { class: 'tick ok' }, '✓') : h('span', { class: 'tick bad' }, '✗')),
+                  h('td', null, f.label, f.caught ? null : h('div', null, evidenceLink(f.evidence))),
+                  h('td', { class: 'num muted' }, f.caught ? fmtClock(f.at, tz) : '—'),
+                  h('td', { class: 'num' }, `${f.caught ? f.points : 0}/${f.points}`))),
+                r.findings.falsePositives.map((f) => h('tr', { class: 'penalty' },
+                  h('td', null, h('span', { class: 'tick bad' }, '−')),
+                  h('td', null, `${f.decoy ? 'Decoy' : 'False positive'}: ${f.label}`, h('div', { class: 'small' }, f.message)),
+                  h('td', { class: 'num muted' }, fmtClock(f.at, tz)),
+                  h('td', { class: 'num' }, `−${f.points}`))))))),
         h('p', { class: 'hint', style: { marginTop: '10px' } },
-          `Score = actions (${r.breakdown.actions.max}) + notes (${r.breakdown.notes.max}). Pass mark ${r.passThreshold}; any critical failure is an automatic FAIL.`)),
+          `Score = response actions (${r.breakdown.actions.max}) + planted errors caught (${r.breakdown.findings.max}). False positives and decoys cost points. Pass mark ${r.passThreshold}; any critical failure is an automatic FAIL. Closure notes are not scored: compare yours with the model answer.`)),
 
       h('div', { class: 'r-grid' },
         h('section', { class: 'card r-section' },

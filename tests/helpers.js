@@ -15,6 +15,22 @@ export function play(scenario, steps = []) {
   return engine;
 }
 
+/** Steps that flag one target of each planted error in a scenario (optionally skipping some ids). */
+export function flagSteps(scenario, { skip = [] } = {}) {
+  return scenario.answerKey.findings
+    .filter((f) => !skip.includes(f.id))
+    .map((f) => {
+      const [kind, ...rest] = f.targets[0].split(':');
+      return ['finding.flag', { kind, id: rest.join(':'), label: f.label }];
+    });
+}
+
+/** Insert steps just before the final ticket.close step. */
+export function beforeClose(steps, extra) {
+  const i = steps.findIndex((s) => Array.isArray(s) && s[0] === 'ticket.close');
+  return [...steps.slice(0, i), ...extra, ...steps.slice(i)];
+}
+
 /** A tiny self-contained scenario for engine tests (independent of real scenario content). */
 export function miniScenario() {
   return {
@@ -37,7 +53,7 @@ export function miniScenario() {
       ],
       groups: [{ id: 'g1', displayName: 'Group One', members: [] }],
       conditionalAccessPolicies: [],
-      signIns: [],
+      signIns: [{ id: 'si-1', createdDateTime: '2026-01-01T08:00:00Z', userId: 'u1' }],
       directoryAudits: [],
       chat: { channels: [{ id: 'ops', name: '#ops' }], messages: [] },
     },
@@ -49,9 +65,9 @@ export function miniScenario() {
     ],
     answerKey: {
       passThreshold: 70,
-      weights: { actions: 60, notes: 40 },
+      weights: { actions: 60, findings: 40 },
       required: [{ id: 'r1', label: 'Revoke', points: 10, match: { type: 'user.revokeSessions', target: 'u1' } }],
-      rubric: [{ id: 'c1', label: 'Concept', weight: 10, groups: [{ terms: ['alpha'] }] }],
+      findings: [{ id: 'f1', label: 'Odd sign-in', points: 40, targets: ['signIn:si-1'] }],
       modelAnswer: 'Model',
     },
   };
