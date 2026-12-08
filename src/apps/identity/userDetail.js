@@ -1,7 +1,9 @@
 import { h, mount, icon } from '../../ui/dom.js';
 import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button } from '../../ui/components.js';
 import { fmtDateTime, methodLabel, methodDetail, methodType } from '../../ui/format.js';
-import { signInTable, signInDetail } from './signIns.js';
+import { signInTable, signInDetail, riskBadge } from './signIns.js';
+import { deviceTable } from './devices.js';
+import { riskStateBadge } from './protection.js';
 import { colorFor } from './users.js';
 
 export function renderUserDetail(el, ctx, rest) {
@@ -16,6 +18,8 @@ export function renderUserDetail(el, ctx, rest) {
   const ro = ctx.readOnly;
   const groups = ctx.select.groupsForUser(u.id);
   const signIns = ctx.select.signInsForUser(u.id);
+  const devices = ctx.select.devicesForUser(u.id);
+  const risky = ctx.select.riskyUser(u.id);
 
   const enabledToggle = h('label', { class: 'switch', title: ro ? 'Read-only' : undefined },
     h('input', {
@@ -95,6 +99,8 @@ export function renderUserDetail(el, ctx, rest) {
         rows: u.authenticationMethods,
         empty: 'No methods registered.',
       }));
+  } else if (tab === 'devices') {
+    body = h('div', { class: 'card' }, deviceTable(ctx, devices, { showOwner: false }));
   } else if (tab === 'groups') {
     body = h('div', { class: 'card' },
       table({
@@ -129,6 +135,7 @@ export function renderUserDetail(el, ctx, rest) {
         ['Last password change', fmtDateTime(u.lastPasswordChangeDateTime, ctx.tz)],
         ['Force password change at next sign-in', u.passwordProfile ? (u.passwordProfile.forceChangePasswordNextSignIn ? 'Yes' : 'No') : '—'],
         ['Sign-in sessions valid from', fmtDateTime(u.signInSessionsValidFromDateTime, ctx.tz)],
+        ['User risk', risky ? h('span', { class: 'row', style: { gap: '6px' } }, riskBadge(risky.riskLevel), riskStateBadge(risky.riskState), h('a', { href: `#/identity/risky/${u.id}` }, 'Details')) : 'No risk record'],
       ]));
   }
 
@@ -152,6 +159,7 @@ export function renderUserDetail(el, ctx, rest) {
       { id: 'methods', label: 'Authentication methods', href: `${base}/methods`, count: u.authenticationMethods.length },
       { id: 'groups', label: 'Groups', href: `${base}/groups`, count: groups.length },
       { id: 'signins', label: 'Sign-in logs', href: `${base}/signins`, count: signIns.length },
+      { id: 'devices', label: 'Devices', href: `${base}/devices`, count: devices.length },
     ], tab),
     body);
 }

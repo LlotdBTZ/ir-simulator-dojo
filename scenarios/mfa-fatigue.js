@@ -606,6 +606,31 @@ export default {
     users,
     groups,
     conditionalAccessPolicies: policies,
+    riskyUsers: [
+      { id: U.mo, userPrincipalName: upn('marisol.ortega'), userDisplayName: 'Marisol Ortega', riskLevel: 'high', riskState: 'atRisk', riskDetail: 'none', riskLastUpdatedDateTime: '2026-04-14T07:31:40Z' },
+    ],
+    riskDetections: [
+      {
+        id: gid('rd:mo:unfamiliar'), riskEventType: 'unfamiliarFeatures', riskLevel: 'medium', riskState: 'atRisk', riskDetail: 'none',
+        detectionTimingType: 'realtime', activity: 'signin', source: 'IdentityProtection', requestId: approved.id,
+        ipAddress: IP.attacker1, location: LOC.bucharest, activityDateTime: '2026-04-14T07:09:41Z', detectedDateTime: '2026-04-14T07:09:42Z',
+        userId: U.mo, userPrincipalName: upn('marisol.ortega'), userDisplayName: 'Marisol Ortega',
+      },
+      {
+        id: gid('rd:mo:travel'), riskEventType: 'unlikelyTravel', riskLevel: 'high', riskState: 'atRisk', riskDetail: 'none',
+        detectionTimingType: 'offline', activity: 'signin', source: 'IdentityProtection', requestId: sg.id,
+        ipAddress: IP.attacker2, location: LOC.singapore, activityDateTime: '2026-04-14T07:31:05Z', detectedDateTime: '2026-04-14T07:31:40Z',
+        userId: U.mo, userPrincipalName: upn('marisol.ortega'), userDisplayName: 'Marisol Ortega',
+        additionalInfo: 'Sign-in from Singapore 21 minutes after a sign-in from Bucharest (about 8,900 km).',
+      },
+    ],
+    devices: [
+      ['KRL-FIN-LT0142', U.mo], ['KRL-FIN-LT0101', U.dk], ['KRL-IT-WS0012', U.sr], ['KRL-IT-WS0019', U.jl], ['KRL-DAL-LT0233', U.lf], ['KRL-FIN-LT0150', U.gm],
+    ].map(([name, owner]) => ({
+      id: gid(`devobj:${name}`), deviceId: gid(`dev:${name}`), displayName: name, operatingSystem: 'Windows', operatingSystemVersion: '10.0.26100',
+      trustType: 'AzureAd', accountEnabled: true, isCompliant: true, isManaged: true,
+      registrationDateTime: '2025-02-03T15:00:00Z', approximateLastSignInDateTime: '2026-04-13T12:00:00Z', registeredOwners: [owner],
+    })),
     servicePrincipals: [
       {
         id: gid('sp:erp'), appId: APP.erp.appId, displayName: 'Kestrel Finance ERP', publisherName: 'Kestrel Ridge Logistics',

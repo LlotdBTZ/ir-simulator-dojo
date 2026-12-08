@@ -18,6 +18,10 @@ const ACTION_LABELS = {
   'servicePrincipal.grantAdminConsent': () => 'Granted admin consent',
   'oauth2Grant.delete': () => 'Revoked permission grant',
   'tenant.setUserConsent': (p) => `Set user consent: ${{ all: 'allow all apps', verifiedLow: 'verified publishers, low impact', none: 'not allowed' }[p.policy] ?? p.policy}`,
+  'riskyUser.confirmCompromised': () => 'Confirmed user compromised',
+  'riskyUser.dismiss': () => 'Dismissed user risk',
+  'device.setAccountEnabled': (p) => (p.enabled ? 'Enabled device' : 'Disabled device'),
+  'device.delete': () => 'Deleted device',
   'ticket.comment': () => 'Commented on ticket',
   'ticket.setStatus': (p) => `Set ticket status: ${p.status}`,
   'ticket.close': () => 'Closed ticket',
@@ -39,6 +43,9 @@ const ACTION_LABELS = {
   'view.servicePrincipal': () => 'Viewed application',
   'view.appPermissions': () => 'Reviewed application permissions',
   'view.consentSettings': () => 'Viewed consent settings',
+  'view.riskyUser': () => 'Viewed risky user',
+  'view.riskDetection': () => 'Viewed risk detection',
+  'view.device': () => 'Viewed device',
   'view.channel': () => 'Opened chat channel',
 };
 
@@ -78,6 +85,14 @@ export function describeTarget(entry, engine) {
       const principal = g?.principalId ?? p.principalId;
       const client = g?.clientId ?? p.clientId;
       return `${spName(engine, client)} for ${principal ? s.nameOf(principal) : 'all users'}`;
+    }
+    case 'device.setAccountEnabled':
+    case 'device.delete':
+    case 'view.device':
+      return s.device(entry.target)?.displayName ?? engine.scenario.seed.devices?.find((d) => d.id === entry.target)?.displayName ?? entry.target;
+    case 'view.riskDetection': {
+      const d = s.riskDetection(entry.target);
+      return d ? `${d.userDisplayName}: ${d.riskEventType} (${d.ipAddress ?? ''})` : entry.target;
     }
     case 'tenant.setUserConsent':
     case 'view.consentSettings':

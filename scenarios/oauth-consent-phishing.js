@@ -461,6 +461,14 @@ export default {
     conditionalAccessPolicies: policies,
     servicePrincipals,
     oauth2PermissionGrants,
+    // No risk detections: the consent abuse looked "clean" to Identity Protection (see the model answer).
+    riskyUsers: [],
+    riskDetections: [],
+    devices: Object.entries(DEV).map(([key, d]) => ({
+      id: gid(`devobj:${d.displayName}`), deviceId: d.deviceId, displayName: d.displayName, operatingSystem: 'Windows', operatingSystemVersion: '10.0.26100',
+      trustType: 'AzureAd', accountEnabled: true, isCompliant: true, isManaged: true,
+      registrationDateTime: '2025-02-03T15:00:00Z', approximateLastSignInDateTime: '2026-05-19T12:00:00Z', registeredOwners: [U[key]],
+    })),
     authorizationPolicy: {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',

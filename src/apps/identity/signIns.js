@@ -96,6 +96,7 @@ const yesNo = (v) => (v ? 'Yes' : 'No');
 
 /** Detail pane for one sign-in; `closeHref` returns to the list. */
 export function signInDetail(ctx, s, closeHref) {
+  const detections = ctx.select.riskDetectionsForSignIn(s.id);
   const st = ctx.state('idc.signinPane', { tab: 'basic' });
   const tabsDef = [
     ['basic', 'Basic info'], ['location', 'Location'], ['device', 'Device info'], ['auth', 'Authentication details'], ['ca', 'Conditional Access'],
@@ -167,6 +168,8 @@ export function signInDetail(ctx, s, closeHref) {
         ['Risk state', s.riskState],
         ['Risk event types', s.riskEventTypes_v2.length ? s.riskEventTypes_v2.map((r) => RISK_EVENT_LABELS[r] ?? r).join(', ') : '—'],
         ['Conditional Access', caStatusBadge(s.conditionalAccessStatus)],
+        ['Device', s.deviceDetail.displayName || 'Unregistered device'],
+        ['Risk detections', detections.length ? h('span', null, detections.flatMap((d, i) => [i ? ', ' : '', h('a', { href: `#/identity/detections/${d.id}` }, RISK_EVENT_LABELS[d.riskEventType] ?? d.riskEventType)])) : 'None'],
       ]);
   }
   return h('aside', { class: 'card split-pane', 'aria-label': 'Sign-in details', dataset: { test: 'signin-detail' } },

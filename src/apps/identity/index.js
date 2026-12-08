@@ -9,14 +9,19 @@ import { renderSignIns } from './signIns.js';
 import { renderAudit } from './audit.js';
 import { renderEnterpriseApps } from './enterpriseApps.js';
 import { renderConsentSettings } from './consentSettings.js';
+import { renderRiskyUsers, renderDetections } from './protection.js';
+import { renderDevices } from './devices.js';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
   { id: 'users', label: 'Users' },
   { id: 'groups', label: 'Groups' },
+  { id: 'devices', label: 'Devices' },
   { id: 'apps', label: 'Enterprise applications' },
   { id: 'consent', label: 'Consent and permissions' },
   { id: 'ca', label: 'Conditional Access' },
+  { id: 'risky', label: 'Risky users' },
+  { id: 'detections', label: 'Risk detections' },
   { id: 'signins', label: 'Sign-in logs' },
   { id: 'audit', label: 'Audit logs' },
 ];
@@ -42,6 +47,12 @@ export default {
         return rest[0] ? renderUserDetail(content, ctx, rest) : renderUsers(content, ctx);
       case 'groups':
         return renderGroups(content, ctx, rest);
+      case 'devices':
+        return renderDevices(content, ctx, rest);
+      case 'risky':
+        return renderRiskyUsers(content, ctx, rest);
+      case 'detections':
+        return renderDetections(content, ctx, rest);
       case 'apps':
         return renderEnterpriseApps(content, ctx, rest);
       case 'consent':

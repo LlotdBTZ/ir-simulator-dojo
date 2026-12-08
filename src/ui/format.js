@@ -47,6 +47,7 @@ export const signInStatus = (s) => (s.status?.errorCode === 0 ? 'Success' : 'Fai
 
 export const RISK_EVENT_LABELS = {
   unlikelyTravel: 'Atypical travel',
+  anomalousToken: 'Anomalous token',
   unfamiliarFeatures: 'Unfamiliar sign-in properties',
   anonymizedIPAddress: 'Anonymous IP address',
   maliciousIPAddress: 'Malicious IP address',
