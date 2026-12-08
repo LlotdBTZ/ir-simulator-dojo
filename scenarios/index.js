@@ -29,6 +29,15 @@ export const scenarios = [
     tags: ['Identity', 'Token theft', 'AiTM', 'Alert triage'],
     load: () => import('./token-theft.js'),
   },
+  {
+    id: 'privilege-escalation',
+    title: 'Privilege escalation',
+    summary: 'PIM alerts: a helpdesk analyst activated Privileged Role Administrator over lunch, and a new Global Administrator appeared. Is it a sync account, or a backdoor? Find out what changed and take the tenant back.',
+    difficulty: 'Advanced',
+    estMinutes: 25,
+    tags: ['Identity', 'Privileged roles', 'PIM', 'Persistence'],
+    load: () => import('./privilege-escalation.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */

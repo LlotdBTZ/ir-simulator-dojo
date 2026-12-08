@@ -122,7 +122,7 @@ function renderPolicy(el, ctx, policyId) {
         list([
           ...users.includeUsers.map((id) => link('users', id)),
           ...users.includeGroups.map((id) => link('groups', id)),
-          ...(users.includeRoles ?? []).map((r) => `Role: ${r}`),
+          ...(users.includeRoles ?? []).map((r) => `Role: ${ctx.select.role(r)?.displayName ?? r}`),
         ]),
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('h4', { style: { margin: 0 } }, 'Exclude'), h('span', { class: 'spacer' }), button('Add exclusion', { size: 'sm', disabled: ro, onClick: addExclusion, test: 'add-exclusion' })),
         users.excludeUsers.length || users.excludeGroups.length

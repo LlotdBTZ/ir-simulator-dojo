@@ -66,7 +66,7 @@ function renderGroup(el, ctx, groupId) {
           {
             label: '', class: 'num',
             render: (u) => button('Remove', {
-              kind: 'danger', size: 'sm', disabled: ro,
+              kind: 'danger', size: 'sm', disabled: ro, test: `remove-member-${u.userPrincipalName.split('@')[0]}`,
               onClick: async () => {
                 if (await confirmDialog({ title: 'Remove member?', message: `Remove ${u.displayName} from ${g.displayName}?`, confirmLabel: 'Remove', danger: true })) {
                   ctx.act('group.removeMember', { groupId: g.id, userId: u.id }, 'Member removed');
