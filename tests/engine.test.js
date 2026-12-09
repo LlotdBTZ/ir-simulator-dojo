@@ -260,3 +260,44 @@ test('a CA policy state can be changed (and is audited with old and new values)'
   assert.throws(() => engine.dispatch('ca.setState', { policyId: 'ca-1', state: 'enabled' }), /already enabled/);
   assert.throws(() => engine.dispatch('ca.setState', { policyId: 'ca-1', state: 'sideways' }), /Unknown policy state/);
 });
+
+// ---------------- Background sign-in attempts (signIn.add) ----------------
+function retryScenario() {
+  const scn = miniScenario();
+  scn.timeline.push({
+    id: 'attacker-retry', at: 100, type: 'signIn.add',
+    signIn: { userId: 'u1', userDisplayName: 'User One', ipAddress: '203.0.113.9', status: { errorCode: 0, failureReason: null }, authenticationDetails: [{ authenticationMethod: 'Previously satisfied', succeeded: true }] },
+    variants: [
+      { if: { type: 'user.revokeSessions', target: 'u1' }, signIn: { status: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked.' } } },
+      { if: { type: 'user.setAccountEnabled', target: 'u1' }, skip: true },
+    ],
+  });
+  return scn;
+}
+
+test('a background sign-in succeeds when the responder has not acted, at the sim time it fires', () => {
+  const engine = play(retryScenario(), [{ advance: 100 }]);
+  const s = engine.select.signIn('si-live-attacker-retry');
+  assert.equal(s.status.errorCode, 0);
+  assert.equal(s.createdDateTime, '2026-01-01T09:01:40.000Z');
+  assert.equal(s.authenticationDetails[0].authenticationStepDateTime, '2026-01-01T09:01:40.000Z');
+  assert.equal(engine.select.signIns()[0].id, 'si-live-attacker-retry', 'newest first');
+});
+
+test('the first matching variant decides the outcome; skip means the attempt never happens', () => {
+  const revoked = play(retryScenario(), [['user.revokeSessions', { userId: 'u1' }], { advance: 100 }]);
+  assert.equal(revoked.select.signIn('si-live-attacker-retry').status.errorCode, 50173);
+  assert.equal(revoked.select.signIn('si-live-attacker-retry').ipAddress, '203.0.113.9', 'unpatched fields kept');
+  const skipped = play(retryScenario(), [['user.setAccountEnabled', { userId: 'u1', enabled: true }], { advance: 100 }]);
+  assert.equal(skipped.select.signIn('si-live-attacker-retry'), undefined);
+});
+
+test('flags on evidence that only appeared during play are listed but not scored', async () => {
+  const { gradeRun } = await import('../src/grader/grader.js');
+  const engine = play(retryScenario(), [{ advance: 100 }, ['finding.flag', { kind: 'signIn', id: 'si-live-attacker-retry' }], ['ticket.close', { key: 'T-1', notes: 'x' }]]);
+  const r = gradeRun(engine);
+  assert.equal(r.findings.falsePositives.length, 1);
+  assert.ok(r.findings.falsePositives[0].neutral);
+  assert.equal(r.findings.penalty, 0);
+  assert.ok(!r.misses.some((m) => m.kind === 'false-positive'));
+});

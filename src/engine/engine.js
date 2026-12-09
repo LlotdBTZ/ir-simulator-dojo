@@ -7,6 +7,7 @@ import { handlers, isViewAction, ActionError } from './actions.js';
 import { createTimeline } from './timeline.js';
 import { createActionLog } from './actionLog.js';
 import { createEmitter } from './events.js';
+import { firstMatch } from './match.js';
 
 /** Which app an event or action belongs to (drives unread badges and toasts). */
 export function appFor(type) {
@@ -14,6 +15,16 @@ export function appFor(type) {
   if (type.startsWith('chat.')) return 'chat';
   if (type.startsWith('pr.')) return 'review';
   return 'identity';
+}
+
+/** Deep merge for plain objects; arrays and scalars in `patch` replace those in `base`. */
+function mergeDeep(base, patch) {
+  for (const [k, v] of Object.entries(patch)) {
+    base[k] = v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])
+      ? mergeDeep(base[k], v)
+      : structuredClone(v);
+  }
+  return base;
 }
 
 export function createEngine(scenarioModule, { wallClock = () => Date.now() } = {}) {
@@ -114,6 +125,22 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
         handlers[ev.type](world, { number: ev.number, body: ev.text }, makeCtx(ev.from));
         title ||= `${name(ev.from)} ${ev.type === 'pr.merge' ? 'merged' : 'closed'} #${ev.number}`;
         break;
+      }
+      case 'signIn.add': {
+        // Activity that keeps happening in the background (typically the attacker trying again).
+        // The first variant whose `if` matches the responder's actions so far (and whose `unless`
+        // doesn't) decides the outcome; `skip: true` means the attempt doesn't happen at all.
+        const done = log.all();
+        const variant = (ev.variants ?? []).find((v) => firstMatch(done, v.if) && !(v.unless && firstMatch(done, v.unless)));
+        if (variant?.skip) return;
+        const record = mergeDeep(structuredClone(ev.signIn), variant?.signIn ?? {});
+        record.id ??= `si-live-${ev.id}`;
+        record.createdDateTime = now;
+        record.authenticationDetails = (record.authenticationDetails ?? []).map((d) => ({ ...d, authenticationStepDateTime: now }));
+        world.signIns.unshift(record);
+        bus.emit('event', { event: ev, app: 'identity', title: '', preview: '', route: null, quiet: true });
+        bus.emit('change', { source: 'event', id: ev.id });
+        return;
       }
       case 'notify':
         break;

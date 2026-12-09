@@ -81,7 +81,8 @@ function endSession() {
   renderChrome();
 }
 
-function onEngineEvent({ event, app, title, preview, route }) {
+function onEngineEvent({ event, app, title, preview, route, quiet }) {
+  if (quiet) return; // background activity (e.g. new sign-ins) shows up in the logs, not as a notification
   const { parts } = parseHash();
   const viewingApp = parts[0];
   if (event.type === 'chat.message') {

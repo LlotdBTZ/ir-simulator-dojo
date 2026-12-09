@@ -4,6 +4,7 @@
 import { checkRequired, checkOrder, checkCritical, checkDeductions, timeToContainment } from './rules.js';
 import { scoreFindings } from './findings.js';
 import { firstMatch } from '../engine/match.js';
+import { evidenceKeys } from '../engine/loader.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -15,13 +16,13 @@ const round1 = (n) => Math.round(n * 10) / 10;
  * @param {string} p.startIso    scenario clock start (t = 0)
  * @param {object} [p.meta]      { id, title } for the report
  */
-export function grade({ answerKey: ak, log, notes = '', startIso, meta = {} }) {
+export function grade({ answerKey: ak, log, notes = '', startIso, meta = {}, knownKeys = null }) {
   const required = checkRequired(ak, log);
   const order = checkOrder(ak, log);
   const critical = checkCritical(ak, log);
   const deductions = checkDeductions(ak, log);
   const containment = timeToContainment(ak, log, startIso);
-  const findings = scoreFindings(ak, log);
+  const findings = scoreFindings(ak, log, { knownKeys });
 
   // ---- actions score ----
   const possible = required.reduce((s, r) => s + r.points, 0);
@@ -45,7 +46,7 @@ export function grade({ answerKey: ak, log, notes = '', startIso, meta = {} }) {
 
   const misses = [
     ...findings.findings.filter((f) => !f.caught).map((f) => ({ kind: 'finding', id: f.id, label: f.label, detail: f.why, evidence: f.evidence })),
-    ...findings.falsePositives.map((f) => ({ kind: 'false-positive', id: f.key, label: f.label, detail: `${f.message} (−${f.points})`, evidence: null })),
+    ...findings.falsePositives.filter((f) => !f.neutral).map((f) => ({ kind: 'false-positive', id: f.key, label: f.label, detail: `${f.message} (−${f.points})`, evidence: null })),
     ...required.filter((r) => !r.done).map((r) => ({ kind: 'action', id: r.id, label: r.label, detail: r.why, evidence: r.evidence })),
     ...order.map((o) => ({ kind: 'order', id: o.id, label: 'Order of operations', detail: o.message, evidence: o.evidence })),
   ];
@@ -90,5 +91,6 @@ export function gradeRun(engine) {
     notes: engine.closure?.notes ?? '',
     startIso: engine.clock.startIso,
     meta: { id: engine.scenario.id, title: engine.scenario.title },
+    knownKeys: evidenceKeys(engine.scenario),
   });
 }

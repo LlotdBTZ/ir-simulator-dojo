@@ -18,7 +18,12 @@ export function flagsAtClose(log) {
   return [...held.values()].sort((a, b) => a.seq - b.seq);
 }
 
-export function scoreFindings(answerKey, log) {
+/**
+ * @param knownKeys optional Set of every "kind:id" that existed in the scenario up front. Flags on anything
+ *   else (evidence that only appeared during play, such as the attacker's later sign-in attempts) are
+ *   listed as not scored instead of counting as false positives.
+ */
+export function scoreFindings(answerKey, log, { knownKeys = null } = {}) {
   const flags = flagsAtClose(log);
   const planted = answerKey.findings ?? [];
   const findings = planted.map((f) => {
@@ -36,11 +41,12 @@ export function scoreFindings(answerKey, log) {
     .filter((fl) => !plantedTargets.has(fl.key))
     .map((fl) => {
       const decoy = decoyByTarget.get(fl.key);
+      const neutral = !decoy && knownKeys && !knownKeys.has(fl.key);
       return {
         key: fl.key, label: fl.label, reason: fl.reason || null, at: fl.at, t: fl.t,
-        decoy: !!decoy, decoyId: decoy?.id ?? null,
-        message: decoy?.message ?? 'Flagged as a finding, but it is not one of the planted errors.',
-        points: decoy ? decoy.points ?? DEFAULT_DECOY_POINTS : answerKey.falsePositivePoints ?? DEFAULT_FALSE_POSITIVE_POINTS,
+        decoy: !!decoy, decoyId: decoy?.id ?? null, neutral: !!neutral,
+        message: decoy?.message ?? (neutral ? 'Evidence that appeared during the scenario, not one of the planted errors: not scored.' : 'Flagged as a finding, but it is not one of the planted errors.'),
+        points: decoy ? decoy.points ?? DEFAULT_DECOY_POINTS : neutral ? 0 : answerKey.falsePositivePoints ?? DEFAULT_FALSE_POSITIVE_POINTS,
       };
     });
 

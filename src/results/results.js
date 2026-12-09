@@ -282,9 +282,9 @@ export function renderResultsPage(el, { result: r, engine, onReplay, onExit }) {
                   h('td', { class: 'num' }, `${f.caught ? f.points : 0}/${f.points}`))),
                 r.findings.falsePositives.map((f) => h('tr', { class: 'penalty' },
                   h('td', null, h('span', { class: 'tick bad' }, '−')),
-                  h('td', null, `${f.decoy ? 'Decoy' : 'False positive'}: ${f.label}`, reasonLine(f.reason), h('div', { class: 'small' }, f.message)),
+                  h('td', null, `${f.decoy ? 'Decoy' : f.neutral ? 'Not scored' : 'False positive'}: ${f.label}`, reasonLine(f.reason), h('div', { class: 'small' }, f.message)),
                   h('td', { class: 'num muted' }, fmtClock(f.at, tz)),
-                  h('td', { class: 'num' }, `−${f.points}`))))))),
+                  h('td', { class: 'num' }, f.points ? `−${f.points}` : '0'))))))),
         h('p', { class: 'hint', style: { marginTop: '10px' } },
           `Score = response actions (${r.breakdown.actions.max}) + planted errors caught (${r.breakdown.findings.max}). False positives and decoys cost points. Pass mark ${r.passThreshold}; any critical failure is an automatic FAIL. Closure notes are not scored: compare yours with the model answer.`)),
 

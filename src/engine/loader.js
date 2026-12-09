@@ -9,7 +9,7 @@ export class ScenarioError extends Error {
   }
 }
 
-export const EVENT_TYPES = ['ticket.create', 'ticket.comment', 'chat.message', 'pr.open', 'pr.comment', 'pr.merge', 'pr.close', 'notify'];
+export const EVENT_TYPES = ['ticket.create', 'ticket.comment', 'chat.message', 'pr.open', 'pr.comment', 'pr.merge', 'pr.close', 'notify', 'signIn.add'];
 
 function checkMatcher(m, where, problems) {
   if (!m || typeof m !== 'object') return problems.push(`${where}: matcher missing`);
@@ -52,6 +52,13 @@ export function validateScenario(scn) {
     if (typeof ev.at !== 'number' && !ev.on) problems.push(`${where}: needs "at" (seconds) or "on" (matcher)`);
     if (ev.on) checkMatcher(ev.on, `${where}.on`, problems);
     if (ev.unless) checkMatcher(ev.unless, `${where}.unless`, problems);
+    if (ev.type === 'signIn.add') {
+      if (!ev.signIn || typeof ev.signIn !== 'object') problems.push(`${where}: signIn.add needs a signIn record`);
+      (ev.variants ?? []).forEach((v, j) => {
+        checkMatcher(v.if, `${where}.variants[${j}].if`, problems);
+        if (v.unless) checkMatcher(v.unless, `${where}.variants[${j}].unless`, problems);
+      });
+    }
   });
 
   const ak = scn.answerKey;
