@@ -78,6 +78,20 @@ async function play(b, shot, { approvePr }) {
 
   // Restore access only after containment, then close with notes
   await b.run(`await go('#/identity/users/${ids.mo}/overview'); await click('toggle-enabled'); await click('confirm');`);
+
+  // The attacker tries again later; after full containment the retry must fail on the old password
+  let retry = null;
+  if (!approvePr) {
+    retry = await b.run(`
+      const e = window.__dojo.engine;
+      const live = () => e.select.signIns().find((s) => Date.parse(s.createdDateTime) >= Date.parse(e.clock.startIso));
+      let n = 0; while (!live() && n++ < 20) await click('skip');
+      const s = live(); if (!s) return null;
+      await go('#/identity/signins/' + s.id);
+      const pane = await until(() => T('signin-detail'));
+      return { code: s.status.errorCode, ip: s.ipAddress, pane: pane.textContent };`);
+    await shot('attacker-retry');
+  }
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
   await shot('close-dialog');
@@ -88,7 +102,7 @@ async function play(b, shot, { approvePr }) {
     return {
       victimExcludedFromMfa: s.groups().find((g) => g.displayName === 'CA-Exclude-MFA').members.includes('${ids.mo}'),
       prState: s.pullRequest(214).state,
-    };`);
+    };`).then((extra) => ({ ...extra, retry }));
 }
 
 export default {
@@ -105,6 +119,8 @@ export default {
         expect(r.critical.length === 0 && r.orderViolations.length === 0, 'no critical fails or order violations');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
         expect(!r.extra.victimExcludedFromMfa, 'victim not in the MFA exclusion group');
+        const rt = r.extra.retry;
+        expect(rt?.code === 50126 && rt.pane.includes('50126'), `attacker retry after containment logged as a 50126 failure (got ${rt ? rt.code : 'no retry'})`);
       },
     },
     {

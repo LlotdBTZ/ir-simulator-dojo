@@ -344,7 +344,7 @@ const disableBackdoor = { type: 'user.setAccountEnabled', target: U.bd, payload:
 // the responder has done by then; failure texts follow the Microsoft Learn error-code reference.
 const FAIL = {
   revoked: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked, a fresh auth token is needed. The user might have changed or reset their password.', additionalDetails: null },
-  disabled: { errorCode: 50057, failureReason: 'User account is disabled. The account has been disabled by an administrator.', additionalDetails: null },
+  disabled: { errorCode: 50057, failureReason: 'The user account is disabled.', additionalDetails: null },
   badPassword: { errorCode: 50126, failureReason: 'Error validating credentials due to invalid username or password.', additionalDetails: null },
   mfaRequired: { errorCode: 50074, failureReason: 'Strong authentication is required and the user did not pass the MFA challenge.', additionalDetails: null },
   noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
