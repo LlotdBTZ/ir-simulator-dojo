@@ -113,7 +113,7 @@ export const handlers = {
       activityDisplayName: 'Reset password (by admin)',
       category: 'UserManagement',
       operationType: 'Update',
-      loggedByService: 'Self-service Password Management',
+      loggedByService: 'Self-service password management',
       targetResources: [userTarget(u)],
       additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: String(!!p.forceChangePasswordNextSignIn) }],
     });
@@ -125,7 +125,7 @@ export const handlers = {
     const old = u.signInSessionsValidFromDateTime;
     u.signInSessionsValidFromDateTime = ctx.now;
     ctx.audit({
-      activityDisplayName: 'Invalidate all refresh tokens for user',
+      activityDisplayName: 'Update StsRefreshTokenValidFrom Timestamp',
       category: 'UserManagement',
       operationType: 'Update',
       targetResources: [userTarget(u, [{ displayName: 'StsRefreshTokensValidFrom', oldValue: `["${old ?? ''}"]`, newValue: `["${ctx.now}"]` }])],
@@ -196,7 +196,7 @@ export const handlers = {
     }
     pol.modifiedDateTime = ctx.now;
     ctx.audit({
-      activityDisplayName: 'Update conditional access policy',
+      activityDisplayName: 'Update Conditional Access policy',
       category: 'Policy',
       operationType: 'Update',
       loggedByService: 'Conditional Access',
@@ -217,7 +217,7 @@ export const handlers = {
     }
     pol.modifiedDateTime = ctx.now;
     ctx.audit({
-      activityDisplayName: 'Update conditional access policy',
+      activityDisplayName: 'Update Conditional Access policy',
       category: 'Policy',
       operationType: 'Update',
       loggedByService: 'Conditional Access',
@@ -299,7 +299,7 @@ export const handlers = {
     perms.permissionGrantPoliciesAssigned = [...CONSENT_POLICIES[p.policy]];
     ctx.audit({
       activityDisplayName: 'Update authorization policy',
-      category: 'Policy',
+      category: 'AuthorizationPolicy',
       operationType: 'Update',
       targetResources: [{
         id: world.authorizationPolicy.id, displayName: world.authorizationPolicy.displayName, type: 'Policy',
@@ -317,10 +317,10 @@ export const handlers = {
     ru.riskDetail = 'adminConfirmedUserCompromised';
     ru.riskLastUpdatedDateTime = ctx.now;
     ctx.audit({
-      activityDisplayName: 'Confirm user compromised',
-      category: 'UserManagement',
+      activityDisplayName: 'ConfirmAccountCompromised',
+      category: 'Other',
       operationType: 'Update',
-      loggedByService: 'Identity Protection',
+      loggedByService: 'Microsoft Entra ID Protection',
       targetResources: [userTarget(getUser(world, ru.id))],
     });
     return { target: ru.id };
@@ -340,10 +340,10 @@ export const handlers = {
       }
     }
     ctx.audit({
-      activityDisplayName: 'Dismiss user risk',
-      category: 'UserManagement',
+      activityDisplayName: 'DismissUser',
+      category: 'Other',
       operationType: 'Update',
-      loggedByService: 'Identity Protection',
+      loggedByService: 'Microsoft Entra ID Protection',
       targetResources: [userTarget(getUser(world, ru.id))],
     });
     return { target: ru.id };
@@ -397,7 +397,7 @@ export const handlers = {
     need(e, `Unknown role eligibility: ${p.eligibilityId}`);
     world.roleEligibilities = world.roleEligibilities.filter((x) => x.id !== e.id);
     ctx.audit({
-      activityDisplayName: 'Remove eligible member from role',
+      activityDisplayName: 'Remove eligible member from role in PIM completed (permanent)',
       category: 'RoleManagement',
       operationType: 'Unassign',
       loggedByService: 'PIM',
@@ -414,7 +414,7 @@ export const handlers = {
     pol.state = p.state;
     pol.modifiedDateTime = ctx.now;
     ctx.audit({
-      activityDisplayName: 'Update conditional access policy',
+      activityDisplayName: 'Update Conditional Access policy',
       category: 'Policy',
       operationType: 'Update',
       loggedByService: 'Conditional Access',

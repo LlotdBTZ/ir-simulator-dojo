@@ -30,7 +30,7 @@ test('dispatch mutates state through handlers and logs the action with target an
   assert.equal(entry.t, 30);
   assert.equal(entry.at, '2026-01-01T09:00:30.000Z');
   assert.equal(engine.select.user('u1').signInSessionsValidFromDateTime, '2026-01-01T09:00:30.000Z');
-  assert.equal(engine.select.audits()[0].activityDisplayName, 'Invalidate all refresh tokens for user');
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'Update StsRefreshTokenValidFrom Timestamp');
 });
 
 test('view actions are logged but do not change state', () => {
@@ -184,7 +184,7 @@ test('confirming a user compromised raises their risk and is audited', () => {
   assert.equal(ru.riskState, 'confirmedCompromised');
   assert.equal(ru.riskLevel, 'high');
   assert.equal(engine.log[0].target, 'u1');
-  assert.equal(engine.select.audits()[0].activityDisplayName, 'Confirm user compromised');
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'ConfirmAccountCompromised');
 });
 
 test('dismissing user risk closes only that user\'s open detections', () => {
@@ -249,7 +249,7 @@ test('removing a role assignment or eligibility is logged and audited', () => {
   assert.deepEqual(engine.select.assignmentsFor('role-ga'), []);
   assert.deepEqual(engine.select.eligibilitiesForPrincipal('u1'), []);
   assert.deepEqual(engine.log.map((e) => e.target), ['ra-1', 're-1']);
-  assert.deepEqual(engine.select.audits().map((a) => a.activityDisplayName), ['Remove eligible member from role', 'Remove member from role']);
+  assert.deepEqual(engine.select.audits().map((a) => a.activityDisplayName), ['Remove eligible member from role in PIM completed (permanent)', 'Remove member from role']);
   assert.throws(() => engine.dispatch('role.removeAssignment', { assignmentId: 'ra-1' }), /Unknown role assignment/);
 });
 

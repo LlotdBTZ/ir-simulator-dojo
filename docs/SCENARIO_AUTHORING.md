@@ -141,7 +141,7 @@ seed: {
   roleEligibilities: [{ id, principalId, roleDefinitionId, directoryScopeId: '/', startDateTime, endDateTime: null }],
 
   authorizationPolicy: { id: 'authorizationPolicy', displayName: 'Authorization Policy',
-    defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] } },
+    defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['managePermissionGrantsForSelf.microsoft-user-default-legacy'] } },
 }
 ```
 
@@ -229,7 +229,7 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `pr.close` | `number, body?` | PR number as a string |
 | `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.role`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
 
-Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Invalidate all refresh tokens for user`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
+Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Update StsRefreshTokenValidFrom Timestamp`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
 
 ## Matchers
 

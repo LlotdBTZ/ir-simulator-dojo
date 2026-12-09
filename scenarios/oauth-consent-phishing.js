@@ -352,7 +352,7 @@ const directoryAudits = [
   },
   {
     id: gid('aud:reset:lf'), activityDateTime: '2026-05-15T14:20:31Z', activityDisplayName: 'Reset password (by admin)',
-    category: 'UserManagement', loggedByService: 'Self-service Password Management', operationType: 'Update', result: 'success', resultReason: '',
+    category: 'UserManagement', loggedByService: 'Self-service password management', operationType: 'Update', result: 'success', resultReason: '',
     initiatedBy: byUser(uo(U.jl), '192.0.2.31'), targetResources: [tgtUser(uo(U.lf))], additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: 'true' }],
   },
   {
@@ -401,10 +401,10 @@ const prGoodDiff = `@@ -1,6 +1,8 @@
    display_name = "Authorization Policy"
 
    default_user_role_permissions {
--    permission_grant_policies_assigned = ["ManagePermissionGrantsForSelf.microsoft-user-default-legacy"]
+-    permission_grant_policies_assigned = ["managePermissionGrantsForSelf.microsoft-user-default-legacy"]
 +    # Users may only consent to low-impact permissions for verified publishers / our own apps.
 +    # Everything else goes through admin review.
-+    permission_grant_policies_assigned = ["ManagePermissionGrantsForSelf.microsoft-user-default-low"]
++    permission_grant_policies_assigned = ["managePermissionGrantsForSelf.microsoft-user-default-low"]
    }
  }
 `;
@@ -414,8 +414,8 @@ const prGoodPlan = `Terraform will perform the following actions:
   ~ resource "azuread_authorization_policy" "tenant" {
       ~ default_user_role_permissions {
           ~ permission_grant_policies_assigned = [
-              - "ManagePermissionGrantsForSelf.microsoft-user-default-legacy",
-              + "ManagePermissionGrantsForSelf.microsoft-user-default-low",
+              - "managePermissionGrantsForSelf.microsoft-user-default-legacy",
+              + "managePermissionGrantsForSelf.microsoft-user-default-low",
             ]
         }
     }
@@ -475,7 +475,7 @@ export default {
     authorizationPolicy: {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',
-      defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] },
+      defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['managePermissionGrantsForSelf.microsoft-user-default-legacy'] },
     },
     signIns,
     directoryAudits,

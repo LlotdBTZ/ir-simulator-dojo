@@ -286,7 +286,7 @@ const directoryAudits = [
   },
   {
     id: gid('aud:lf:reset'), activityDateTime: '2026-06-05T15:20:31Z', activityDisplayName: 'Reset password (by admin)', category: 'UserManagement',
-    loggedByService: 'Self-service Password Management', operationType: 'Update', result: 'success', resultReason: '',
+    loggedByService: 'Self-service password management', operationType: 'Update', result: 'success', resultReason: '',
     initiatedBy: byUser(uo(U.jl), '192.0.2.31'), targetResources: [tgtUser(uo(U.lf))], additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: 'true' }],
   },
 ];

@@ -40,15 +40,15 @@ export function createWorld(seed) {
     authorizationPolicy: s.authorizationPolicy ?? {
       id: 'authorizationPolicy',
       displayName: 'Authorization Policy',
-      defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'] },
+      defaultUserRolePermissions: { permissionGrantPoliciesAssigned: ['managePermissionGrantsForSelf.microsoft-user-default-legacy'] },
     },
   };
 }
 
 /** Graph permission grant policy ids for each user-consent option in the console. */
 export const CONSENT_POLICIES = {
-  all: ['ManagePermissionGrantsForSelf.microsoft-user-default-legacy'],
-  verifiedLow: ['ManagePermissionGrantsForSelf.microsoft-user-default-low'],
+  all: ['managePermissionGrantsForSelf.microsoft-user-default-legacy'],
+  verifiedLow: ['managePermissionGrantsForSelf.microsoft-user-default-low'],
   none: [],
 };
 export function consentPolicyKey(policy) {

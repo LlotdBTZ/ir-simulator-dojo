@@ -520,7 +520,7 @@ const directoryAudits = [
   },
   {
     id: gid('aud:oc:reset'), activityDateTime: '2026-04-10T14:20:31Z', activityDisplayName: 'Reset password (by admin)',
-    category: 'UserManagement', loggedByService: 'Self-service Password Management', operationType: 'Update', result: 'success', resultReason: '',
+    category: 'UserManagement', loggedByService: 'Self-service password management', operationType: 'Update', result: 'success', resultReason: '',
     initiatedBy: byUser(uo(U.jl), IP.itdesk), targetResources: [tgtUser(uo(U.oc))], additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: 'true' }],
   },
   {
@@ -529,7 +529,7 @@ const directoryAudits = [
     initiatedBy: byUser(uo(U.sr), IP.you), targetResources: [tgtUser(uo(U.tn)), { id: G.sales, displayName: 'Sales', type: 'Group', modifiedProperties: [] }], additionalDetails: [],
   },
   {
-    id: gid('aud:ca004:add'), activityDateTime: '2026-04-08T19:12:00Z', activityDisplayName: 'Add conditional access policy',
+    id: gid('aud:ca004:add'), activityDateTime: '2026-04-08T19:12:00Z', activityDisplayName: 'Add Conditional Access policy',
     category: 'Policy', loggedByService: 'Conditional Access', operationType: 'Add', result: 'success', resultReason: '',
     initiatedBy: byUser(uo(U.sr), IP.you), targetResources: [{ id: CA.risk, displayName: caName[CA.risk], type: 'Policy', modifiedProperties: [{ displayName: 'State', oldValue: '', newValue: 'enabledForReportingButNotEnforced' }] }], additionalDetails: [],
   },

@@ -289,7 +289,7 @@ const directoryAudits = [
     additionalDetails: [],
   },
   {
-    id: AUD.ca, activityDateTime: '2026-07-16T16:24:48Z', activityDisplayName: 'Update conditional access policy', category: 'Policy', loggedByService: 'Conditional Access',
+    id: AUD.ca, activityDateTime: '2026-07-16T16:24:48Z', activityDisplayName: 'Update Conditional Access policy', category: 'Policy', loggedByService: 'Conditional Access',
     operationType: 'Update', result: 'success', resultReason: '', initiatedBy: byUser(uo(U.bd), IP.attacker),
     targetResources: [{ id: CA.admins, displayName: caName[CA.admins], type: 'Policy', modifiedProperties: [{ displayName: 'State', oldValue: '"enabled"', newValue: '"disabled"' }] }],
     additionalDetails: [],
@@ -308,7 +308,7 @@ const directoryAudits = [
     additionalDetails: [{ key: 'Source', value: 'HR new starter feed (start date 2026-07-20)' }],
   },
   {
-    id: gid('aud:jl:reset'), activityDateTime: '2026-07-14T15:20:31Z', activityDisplayName: 'Reset password (by admin)', category: 'UserManagement', loggedByService: 'Self-service Password Management',
+    id: gid('aud:jl:reset'), activityDateTime: '2026-07-14T15:20:31Z', activityDisplayName: 'Reset password (by admin)', category: 'UserManagement', loggedByService: 'Self-service password management',
     operationType: 'Update', result: 'success', resultReason: '', initiatedBy: byUser(uo(U.jl), IP.itdesk), targetResources: [tgtUser(uo(U.tn))], additionalDetails: [{ key: 'ForceChangePasswordNextSignIn', value: 'true' }],
   },
 ];
