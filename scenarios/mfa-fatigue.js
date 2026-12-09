@@ -577,6 +577,44 @@ const MO = U.mo;
 const enableMo = { type: 'user.setAccountEnabled', target: MO, payload: { enabled: true } };
 const rogueRemoved = { type: 'authMethod.delete', target: M.rogue };
 
+// ---------------------------------------------------------------------------------------------
+// The attacker keeps trying after t=0 (signIn.add events). Each attempt's outcome depends on what
+// the responder has done by then; failure texts follow the Microsoft Learn error-code reference.
+const FAIL = {
+  revoked: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked, a fresh auth token is needed. The user might have changed or reset their password.', additionalDetails: null },
+  disabled: { errorCode: 50057, failureReason: 'User account is disabled. The account has been disabled by an administrator.', additionalDetails: null },
+  badPassword: { errorCode: 50126, failureReason: 'Error validating credentials due to invalid username or password.', additionalDetails: null },
+  mfaRequired: { errorCode: 50074, failureReason: 'Strong authentication is required and the user did not pass the MFA challenge.', additionalDetails: null },
+  noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
+  appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
+  deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
+};
+/** A copy of a sign-in record turned into a failure. */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+
+const revokedMo = { type: 'user.revokeSessions', target: U.mo };
+const resetMo = { type: 'user.resetPassword', target: U.mo };
+const enabledMo = { type: 'user.setAccountEnabled', target: U.mo, payload: { enabled: true } };
+const rogueGone = { type: 'authMethod.delete', target: M.rogue };
+function sgAttempt(key) {
+  const when = '2026-04-14T12:00:00Z'; // replaced by the sim time when the event fires
+  const replay = signIn(key, { userId: U.mo, when, app: APP.exo, ip: IP.attacker2, loc: LOC.singapore, device: DEV.attackerWin, risk: 'medium', riskEvents: ['unfamiliarFeatures'], ca: caResults({ mfa: 'success' }), auth: authDetails(when, 'claim'), isInteractive: false });
+  const interactive = signIn(key, { userId: U.mo, when, app: APP.exo, ip: IP.attacker2, loc: LOC.singapore, device: DEV.attackerWin, risk: 'high', riskEvents: ['unfamiliarFeatures'], ca: caResults({ mfa: 'success', risk: 'reportOnlyFailure' }), auth: authDetails(when, { push: { device: 'Pixel 7', result: 'approved' } }) });
+  return {
+    signIn: failed(replay, FAIL.disabled, { authenticationDetails: authDetails(when, null) }),
+    variants: [
+      { if: enabledMo, unless: revokedMo, signIn: replay },
+      { if: enabledMo, unless: { anyOf: [resetMo, rogueGone] }, signIn: interactive },
+      { if: enabledMo, unless: resetMo, signIn: failed(interactive, FAIL.mfaRequired, { authenticationDetails: authDetails(when, { push: { device: 'iPhone 14', result: 'declined' } }) }) },
+      { if: enabledMo, signIn: failed(interactive, FAIL.badPassword, { authenticationDetails: authDetails(when, 'badPassword') }) },
+    ],
+  };
+}
+const liveSignIns = [
+  { id: 'attacker-retry-1', at: 360, type: 'signIn.add', ...sgAttempt('live-sg-1') },
+  { id: 'attacker-retry-2', at: 720, type: 'signIn.add', ...sgAttempt('live-sg-2') },
+];
+
 export const ids = { U, G, CA, M, AUD, TICKET, PR_NUMBER, attackerSignInIds, approvedSignIn: approved.id, singaporeSignIn: sg.id, mySignInsSignIn: mysi.id };
 
 export default {
@@ -718,6 +756,7 @@ export default {
     { id: 'dev-dm-3', at: 480, type: 'chat.message', channel: 'dm-dev', from: 'dev', text: 'If she is not back by 9:30 I will have to escalate to the CFO. Please just turn her back on.', unless: { type: 'chat.post', target: 'dm-dev' } },
     { id: 'sam-bump', at: 540, type: 'chat.message', channel: 'it-ops', from: 'sam', text: `bump on #${PR_NUMBER} 👀`, unless: { type: ['pr.approve', 'pr.requestChanges', 'pr.close', 'pr.merge'] } },
     { id: 'reminder', at: 900, type: 'notify', app: 'tickets', notify: `Reminder: close ${TICKET} with your closure notes when you are done.`, route: `#/tickets/${TICKET}` },
+    ...liveSignIns,
 
     // Reactions to the responder
     { id: 'jordan-ack', on: { type: 'chat.post', target: 'it-ops' }, delay: 12, type: 'chat.message', channel: 'it-ops', from: 'jordan', text: 'Thanks for the update 👍 I will let Marisol know to expect a call from you.' },

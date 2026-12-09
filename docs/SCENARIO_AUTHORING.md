@@ -177,8 +177,29 @@ timeline: [
 | `pr.comment` | `number`, `from`, `text` | Persona comments on a PR |
 | `pr.merge` / `pr.close` | `number`, `from` | Persona merges (applies `pr.effects`) or closes an open PR |
 | `notify` | `notify`, `app`, `route` | Toast only (reminders) |
+| `signIn.add` | `signIn`, `variants` | Adds a sign-in to the log at the current sim time, quietly (no toast) |
 
 Every event may also set `notify` (toast title override), `app` (which badge to bump) and `route` (where the toast links).
+
+### Background sign-ins that react to the response
+
+The attacker doesn't stop when the ticket opens. A `signIn.add` event logs another attempt, and its outcome depends on what the responder has done by the time it fires:
+
+```js
+{ id: 'attacker-retry-1', at: 360, type: 'signIn.add',
+  signIn: failedRecord,                       // base outcome: no variant matched
+  variants: [                                 // first match wins
+    { if: enabledUser, unless: sessionsRevoked, signIn: tokenReplaySuccess },
+    { if: enabledUser, signIn: wrongPassword },
+    { if: deviceDeleted, skip: true },        // the attempt never happens
+  ] }
+```
+
+- `if` and `unless` are ordinary matchers over the action log so far. Every variant needs an `if`; the base `signIn` is the fallback.
+- A variant's `signIn` is deep-merged over the base record, so it only needs the fields that differ (usually `status`, `conditionalAccessStatus` and `authenticationDetails`).
+- `createdDateTime` and every `authenticationStepDateTime` are set to the moment the event fires. The id defaults to `si-live-<event id>`.
+- Use real Entra error codes for failures. The bundled scenarios use 50057 (account disabled), 50126 (bad password), 50074 (MFA required), 50173 (grant revoked), 65001 (no consent), 7000112 (app disabled) and 135011 (device disabled).
+- These records are not in the scenario's evidence up front, so flagging one is neutral: it scores nothing and costs nothing.
 
 A pull request declares what merging it *does* to the world through `effects`, using the same action handlers as the responder:
 

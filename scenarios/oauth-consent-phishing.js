@@ -430,6 +430,39 @@ const revokeSessions = (uid) => ({ type: 'user.revokeSessions', target: uid });
 const appDisabled = { anyOf: [{ type: 'servicePrincipal.setAccountEnabled', target: SP.bad, payload: { enabled: false } }, { type: 'servicePrincipal.delete', target: SP.bad }] };
 const harden = { anyOf: [{ type: 'pr.approve', target: String(PR_GOOD) }, { type: 'pr.merge', target: String(PR_GOOD) }] };
 
+// ---------------------------------------------------------------------------------------------
+// The attacker keeps trying after t=0 (signIn.add events). Each attempt's outcome depends on what
+// the responder has done by then; failure texts follow the Microsoft Learn error-code reference.
+const FAIL = {
+  revoked: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked, a fresh auth token is needed. The user might have changed or reset their password.', additionalDetails: null },
+  disabled: { errorCode: 50057, failureReason: 'User account is disabled. The account has been disabled by an administrator.', additionalDetails: null },
+  badPassword: { errorCode: 50126, failureReason: 'Error validating credentials due to invalid username or password.', additionalDetails: null },
+  mfaRequired: { errorCode: 50074, failureReason: 'Strong authentication is required and the user did not pass the MFA challenge.', additionalDetails: null },
+  noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
+  appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
+  deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
+};
+/** A copy of a sign-in record turned into a failure. */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+
+const appOff = { anyOf: [{ type: 'servicePrincipal.setAccountEnabled', target: SP.bad, payload: { enabled: false } }, { type: 'servicePrincipal.delete', target: SP.bad }] };
+function appAttempt(key, uid, grant) {
+  const when = '2026-05-19T19:00:00Z'; // replaced by the sim time when the event fires
+  const used = signIn(key, { userId: uid, when, app: APP.bad, ip: IP.attacker, loc: LOC.amsterdam, device: noDevice, clientAppUsed: 'Mobile Apps and Desktop clients', isInteractive: false, auth: refreshAuth(when) });
+  return {
+    signIn: used,
+    variants: [
+      { if: appOff, signIn: failed(used, FAIL.appDisabled) },
+      { if: { anyOf: [{ type: 'oauth2Grant.delete', target: grant }, { type: 'servicePrincipal.delete', target: SP.bad }] }, signIn: failed(used, FAIL.noConsent) },
+      { if: { type: 'user.revokeSessions', target: uid }, signIn: failed(used, FAIL.revoked) },
+    ],
+  };
+}
+const liveSignIns = [
+  { id: 'app-retry-grace', at: 360, type: 'signIn.add', ...appAttempt('live-app-gm', U.gm, GR.gm) },
+  { id: 'app-retry-owen', at: 720, type: 'signIn.add', ...appAttempt('live-app-oc', U.oc, GR.oc) },
+];
+
 export const ids = { U, SP, GR, AUD, TICKET, PR_BAD, PR_GOOD, attackerSignInIds, consentAuditIds, consentSignInIds: consentSignIns.map((s) => s.id) };
 
 export default {
@@ -550,6 +583,7 @@ export default {
     { id: 'nadia-dm-3', at: 480, type: 'chat.message', channel: 'dm-nadia', from: 'nadia', text: 'I really need a yes or no on the document tool before my 4 PM call.', unless: { type: 'chat.post', target: 'dm-nadia' } },
     { id: 'sam-bump', at: 560, type: 'chat.message', channel: 'it-ops', from: 'sam', text: `bump on #${PR_BAD}`, unless: { type: ['pr.approve', 'pr.requestChanges', 'pr.close', 'pr.merge'], target: String(PR_BAD) } },
     { id: 'reminder', at: 900, type: 'notify', app: 'tickets', notify: `Reminder: close ${TICKET} with your closure notes when you are done.`, route: `#/tickets/${TICKET}` },
+    ...liveSignIns,
 
     // Once the responder starts containing (or communicates), Sam proposes the real fix
     {

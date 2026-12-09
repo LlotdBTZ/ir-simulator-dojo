@@ -339,6 +339,37 @@ Plan: 1 to add, 0 to change, 0 to destroy.`;
 const TICKET = 'SEC-1107';
 const disableBackdoor = { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false } };
 
+// ---------------------------------------------------------------------------------------------
+// The attacker keeps trying after t=0 (signIn.add events). Each attempt's outcome depends on what
+// the responder has done by then; failure texts follow the Microsoft Learn error-code reference.
+const FAIL = {
+  revoked: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked, a fresh auth token is needed. The user might have changed or reset their password.', additionalDetails: null },
+  disabled: { errorCode: 50057, failureReason: 'User account is disabled. The account has been disabled by an administrator.', additionalDetails: null },
+  badPassword: { errorCode: 50126, failureReason: 'Error validating credentials due to invalid username or password.', additionalDetails: null },
+  mfaRequired: { errorCode: 50074, failureReason: 'Strong authentication is required and the user did not pass the MFA challenge.', additionalDetails: null },
+  noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
+  appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
+  deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
+};
+/** A copy of a sign-in record turned into a failure. */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+
+function backdoorAttempt(key, app) {
+  const when = '2026-07-16T17:00:00Z'; // replaced by the sim time when the event fires
+  const used = signIn(key, { userId: U.bd, when, app, ip: IP.attacker, loc: LOC.warsaw, device: attackerBrowser, auth: AUTH.single(when), excluded: true, ca: caFor({ excluded: true, adminsOff: true }) });
+  return {
+    signIn: used,
+    variants: [
+      { if: { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false } }, signIn: failed(used, FAIL.disabled) },
+      { if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } }, signIn: failed(used, FAIL.mfaRequired, { authenticationRequirement: 'multiFactorAuthentication' }) },
+    ],
+  };
+}
+const liveSignIns = [
+  { id: 'backdoor-retry-1', at: 360, type: 'signIn.add', ...backdoorAttempt('live-bd-1', APP.portal) },
+  { id: 'backdoor-retry-2', at: 720, type: 'signIn.add', ...backdoorAttempt('live-bd-2', APP.cli) },
+];
+
 export const ids = { U, G, CA, RA, RE, RD, AUD, TICKET, PR, alexAttack: alexAttack.id, bdPortal: bdPortal.id };
 
 export default {
@@ -444,6 +475,7 @@ export default {
     { id: 'dana-dm-2', at: 360, type: 'chat.message', channel: 'dm-dana', from: 'dana', text: 'Any update? I need to know if this is a real incident before my 2 PM with the CIO.', unless: { type: 'chat.post', target: 'dm-dana' } },
     { id: 'sam-bump', at: 540, type: 'chat.message', channel: 'it-ops', from: 'sam', text: `bump on #${PR}`, unless: { type: ['pr.approve', 'pr.requestChanges', 'pr.close', 'pr.merge'], target: String(PR) } },
     { id: 'reminder', at: 900, type: 'notify', app: 'tickets', notify: `Reminder: close ${TICKET} with your closure notes when you are done.`, route: `#/tickets/${TICKET}` },
+    ...liveSignIns,
 
     // Reactions
     { id: 'jordan-ack', on: { type: 'chat.post', target: 'it-ops' }, delay: 12, type: 'chat.message', channel: 'it-ops', from: 'jordan', text: 'Thanks. I\'ll keep Alex on the phone if you need him to re-register MFA.' },

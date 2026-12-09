@@ -333,6 +333,44 @@ Plan: 1 to add, 0 to change, 0 to destroy.`;
 const TICKET = 'SEC-1093';
 const deviceContained = { anyOf: [{ type: 'device.setAccountEnabled', target: DEVICES.rogue.id, payload: { enabled: false } }, { type: 'device.delete', target: DEVICES.rogue.id }] };
 
+// ---------------------------------------------------------------------------------------------
+// The attacker keeps trying after t=0 (signIn.add events). Each attempt's outcome depends on what
+// the responder has done by then; failure texts follow the Microsoft Learn error-code reference.
+const FAIL = {
+  revoked: { errorCode: 50173, failureReason: 'The provided grant has expired due to it being revoked, a fresh auth token is needed. The user might have changed or reset their password.', additionalDetails: null },
+  disabled: { errorCode: 50057, failureReason: 'User account is disabled. The account has been disabled by an administrator.', additionalDetails: null },
+  badPassword: { errorCode: 50126, failureReason: 'Error validating credentials due to invalid username or password.', additionalDetails: null },
+  mfaRequired: { errorCode: 50074, failureReason: 'Strong authentication is required and the user did not pass the MFA challenge.', additionalDetails: null },
+  noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
+  appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
+  deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
+};
+/** A copy of a sign-in record turned into a failure. */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+
+const revokedRt = { type: 'user.revokeSessions', target: U.rt };
+function replayAttempt(key) {
+  const when = '2026-06-09T14:00:00Z'; // replaced by the sim time when the event fires
+  const used = signIn(key, { userId: U.rt, when, app: APP.exo, ip: IP.replay, loc: LOC.johannesburg, device: attackerBrowser, auth: claimAuth(when), isInteractive: false, risk: 'high', riskEvents: ['anomalousToken'] });
+  return { signIn: used, variants: [{ if: revokedRt, signIn: failed(used, FAIL.revoked) }] };
+}
+function deviceAttempt(key) {
+  const when = '2026-06-09T14:00:00Z';
+  const used = signIn(key, { userId: U.rt, when, app: APP.hr, ip: IP.replay, loc: LOC.johannesburg, device: devDetail(DEVICES.rogue), auth: claimAuth(when), isInteractive: false });
+  return {
+    signIn: used,
+    variants: [
+      { if: { type: 'device.delete', target: DEVICES.rogue.id }, skip: true },
+      { if: { type: 'device.setAccountEnabled', target: DEVICES.rogue.id, payload: { enabled: false } }, signIn: failed(used, FAIL.deviceDisabled) },
+      { if: revokedRt, signIn: failed(used, FAIL.revoked) },
+    ],
+  };
+}
+const liveSignIns = [
+  { id: 'replay-retry', at: 360, type: 'signIn.add', ...replayAttempt('live-replay') },
+  { id: 'device-retry', at: 720, type: 'signIn.add', ...deviceAttempt('live-device') },
+];
+
 export const ids = { U, RD, AUD, TICKET, PR, rogueDevice: DEVICES.rogue.id, devDevice: DEVICES.dk.id, attackerSignInIds, devSignInIds, proxySignIn: proxy.id, replaySignIn: replayExo.id };
 
 export default {
@@ -438,6 +476,7 @@ export default {
     { id: 'dev-dm-2', at: 330, type: 'chat.message', channel: 'dm-dev', from: 'dev', text: 'Any update? Just want to make sure I can get into my deck before 11.', unless: { type: 'chat.post', target: 'dm-dev' } },
     { id: 'sam-bump', at: 560, type: 'chat.message', channel: 'it-ops', from: 'sam', text: `bump on #${PR}`, unless: { type: ['pr.approve', 'pr.requestChanges', 'pr.close', 'pr.merge'], target: String(PR) } },
     { id: 'reminder', at: 900, type: 'notify', app: 'tickets', notify: `Reminder: close ${TICKET} with your closure notes when you are done.`, route: `#/tickets/${TICKET}` },
+    ...liveSignIns,
 
     // Reactions
     { id: 'jordan-ack', on: { type: 'chat.post', target: 'it-ops' }, delay: 12, type: 'chat.message', channel: 'it-ops', from: 'jordan', text: 'Got it, I will not touch either alert. Ping me if you need Rina on the phone.' },
