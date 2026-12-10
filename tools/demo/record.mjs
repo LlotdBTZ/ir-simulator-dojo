@@ -64,6 +64,7 @@ async function caption(text) {
 }
 
 async function frame(text, ms) {
+  await b.run(`await wait(450);`); // let dialog and page transitions finish
   await caption(text);
   const path = join(tmp, `${String(frames.length).padStart(2, '0')}.png`);
   await b.screenshot(path);

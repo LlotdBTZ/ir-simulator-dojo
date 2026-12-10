@@ -6,9 +6,6 @@
 
 ![Demo: investigating scenario 1 in the sign-in and audit logs, rejecting a risky pull request, containing the account, flagging the planted errors, and getting a PASS with 100](docs/demo.png)
 
-<!-- GIF placeholder: record a 30-second run-through and save it as docs/screenshots/demo.gif -->
-<!-- ![Demo](docs/screenshots/demo.gif) -->
-
 | Investigate: a replayed token in the sign-in logs | Flag a planted error, with your reason |
 |---|---|
 | ![Sign-in log detail showing "MFA requirement satisfied by claim in the token"](docs/screenshots/sign-in-logs.png) | ![Flag dialog on the attacker-registered authenticator](docs/screenshots/flag-dialog.png) |
@@ -57,14 +54,15 @@ python -m http.server 8080
 Run the tests (Node 22+, no install step):
 
 ```bash
-npm test          # unit tests: engine and grader (node:test)
-npm run e2e       # end-to-end playtest in headless Chrome/Edge
-npm run demo      # re-record the README demo (docs/demo.png)
+npm test             # unit tests: engine and grader (node:test)
+npm run e2e          # end-to-end playtest in headless Chrome/Edge
+npm run demo         # re-record the README demo (docs/demo.png)
+npm run screenshots  # re-capture the README screenshots (docs/screenshots/)
 ```
 
 The end-to-end playtest serves this checkout on a random local port and plays every scenario through the real UI twice: a perfect run (must PASS with 100) and a run with a critical mistake (must FAIL on that critical). Each scenario's runs live in `tools/e2e/scenarios/`; use `--scenario <id>` to play just one. It needs Chrome, Chromium or Edge; set `BROWSER_PATH` if yours isn't found. Options: `--url <site>` tests a deployed copy, `--shots <dir>` saves screenshots, and `--headed` lets you watch it play. CI runs it on every push and pull request; the site only deploys when both the unit tests and the playtest pass.
 
-The demo at the top of this page is generated, not screen-recorded: `npm run demo` plays the scenario 1 perfect run through the same driver, captures captioned frames at its key moments and writes them as an animated PNG (`tools/demo/`, no dependencies). Re-run it after UI changes.
+The demo at the top of this page is generated, not screen-recorded: `npm run demo` plays the scenario 1 perfect run through the same driver, captures captioned frames at its key moments and writes them as an animated PNG (`tools/demo/`, no dependencies). The screenshots are generated the same way: `npm run screenshots` takes each one at a labeled moment of a playtest run. Re-run both after UI changes.
 
 ## Scenarios
 
