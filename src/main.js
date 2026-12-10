@@ -40,11 +40,16 @@ function readSave() {
 function clearSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* storage disabled */ }
 }
-function saveNow() {
-  if (!session || session.engine.finished) return;
+/**
+ * Save the session. A running session is saved continuously; a finished one is saved once after
+ * grading (with its verdict for the landing page), so a reload can bring the results back.
+ */
+function saveNow({ finished = false } = {}) {
+  if (!session || session.engine.finished !== finished) return;
   const { engine } = session;
+  const result = finished && session.result && !session.result.error ? { verdict: session.result.verdict, score: session.result.score } : undefined;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot(engine, { speed: engine.clock.speed || session.resumeSpeed || 1, drafts: session.drafts })));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot(engine, { speed: engine.clock.speed || session.resumeSpeed || 1, drafts: session.drafts, finished, result })));
   } catch { /* storage full or disabled: progress just isn't saved */ }
 }
 let saveTimer = null;
@@ -56,9 +61,9 @@ async function resumeSaved() {
   if (!meta) return;
   try {
     const module = await meta.load();
-    const engine = restore(module, snap);
+    const engine = restore(module, snap); // replays the ticket close too, if the run was finished
     beginSession(meta, module, { engine, drafts: snap.drafts ?? {}, resumeSpeed: snap.speed });
-    toast({ title: 'Progress restored', body: 'The clock is paused where you left off. Press p or pick a speed to continue.', timeout: 6000 });
+    if (!engine.finished) toast({ title: 'Progress restored', body: 'The clock is paused where you left off. Press p or pick a speed to continue.', timeout: 6000 });
   } catch (e) {
     console.warn('Could not restore saved progress:', e);
     clearSave();
@@ -73,7 +78,7 @@ async function startScenario(id) {
   const meta = scenarios.find((s) => s.id === id);
   if (!meta) return;
   const saved = !session && readSave();
-  if (saved && !(await confirmDialog({
+  if (saved && !saved.finished && !(await confirmDialog({
     title: 'Discard saved progress?',
     message: `You have a scenario in progress: ${scenarios.find((s) => s.id === saved.scenarioId).title}. Starting a new one discards it.`,
     confirmLabel: 'Discard and continue',
@@ -125,6 +130,12 @@ function beginSession(meta, module, restored = null) {
   engine.on('tick', renderControls);
   engine.on('finished', onFinished);
   engine.on('action', saveSoon);
+  if (engine.finished) {
+    // A restored, already-closed run: grade it again (deterministic) and show the results.
+    renderChrome();
+    onFinished();
+    return;
+  }
   if (restored) engine.clock.setSpeed(0);
   else engine.clock.advance(0); // fire t=0 events
   engine.startClock();
@@ -157,7 +168,6 @@ function onEngineEvent({ event, app, title, preview, route, quiet }) {
 
 async function onFinished() {
   clearTimeout(saveTimer);
-  clearSave(); // a closed ticket is graded; there is nothing to resume
   session.grading = true;
   renderChrome();
   try {
@@ -168,6 +178,7 @@ async function onFinished() {
     session.result = { error: String(e.message ?? e) };
   }
   session.grading = false;
+  saveNow({ finished: true }); // keeps the results across a reload until you exit or start another run
   document.getElementById('toasts')?.replaceChildren();
   go('#/results');
   renderControls();
@@ -317,6 +328,7 @@ function renderRail() {
       session.engine.finished
         ? h('a', { class: 'btn btn-sm', href: '#/results' }, 'Results')
         : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => showBriefing() }, 'Briefing'),
+      h('button', { class: 'btn btn-sm btn-ghost', type: 'button', dataset: { test: 'open-shortcuts' }, onclick: () => showShortcuts() }, 'Keyboard shortcuts'),
       h('button', {
         class: 'btn btn-sm btn-ghost', type: 'button',
         onclick: async () => {
@@ -328,22 +340,38 @@ function renderRail() {
       }, 'Exit scenario')));
 }
 
+// Single-key shortcuts can be switched off (WCAG 2.1.4, Character Key Shortcuts): speech-input users
+// can trigger them by accident. The choice is remembered in this browser.
+const SHORTCUTS_KEY = 'ir-sim-dojo:shortcuts';
+function shortcutsEnabled() {
+  try { return localStorage.getItem(SHORTCUTS_KEY) !== 'off'; } catch { return true; }
+}
+function setShortcutsEnabled(on) {
+  try { localStorage.setItem(SHORTCUTS_KEY, on ? 'on' : 'off'); } catch { /* storage disabled: lasts for this page only */ }
+  shortcutsOff = !on;
+}
+let shortcutsOff = !shortcutsEnabled();
+
 function showShortcuts() {
   modal({
     title: 'Keyboard shortcuts',
     test: 'shortcuts',
-    body: h('table', { class: 'table' },
-      h('tbody', null, SHORTCUTS.map((s) =>
-        h('tr', null,
-          h('td', { style: { whiteSpace: 'nowrap' } }, s.keys.map((k, i) => [i ? ' ' : null, h('kbd', null, k)])),
-          h('td', null, s.label))))),
+    body: h('div', { class: 'stack' },
+      h('label', { class: 'row', style: { gap: '8px' } },
+        h('input', { type: 'checkbox', checked: !shortcutsOff, dataset: { test: 'shortcuts-toggle' }, onchange: (e) => setShortcutsEnabled(e.target.checked) }),
+        h('span', null, 'Enable single-key shortcuts (they never fire while you type in a field)')),
+      h('table', { class: 'table' },
+        h('tbody', null, SHORTCUTS.map((s) =>
+          h('tr', null,
+            h('td', { style: { whiteSpace: 'nowrap' } }, s.keys.map((k, i) => [i ? ' ' : null, h('kbd', null, k)])),
+            h('td', null, s.label)))))),
     actions: [{ label: 'Close', kind: 'primary' }],
   });
 }
 
 /** Keyboard shortcuts (see src/ui/shortcuts.js). Clock commands only apply while the scenario runs. */
 function onShortcut(e) {
-  if (!session) return;
+  if (!session || shortcutsOff) return;
   const c = commandFor(e, { dialogOpen: !!document.querySelector('.modal[role="dialog"]'), appIds: APPS.map((a) => a.id) });
   if (!c) return;
   const { engine } = session;
@@ -493,21 +521,23 @@ function renderLanding() {
             session && !session.engine.finished
               ? h('a', { class: 'btn btn-primary btn-lg', href: '#/tickets', dataset: { test: 'landing-resume' } }, `Resume: ${session.meta.title}`)
               : saved
-                ? h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'resume-saved' }, onclick: () => resumeSaved() }, `Resume: ${savedMeta.title}`)
+                ? h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'resume-saved' }, onclick: () => resumeSaved() }, `${saved.finished ? 'View results' : 'Resume'}: ${savedMeta.title}`)
                 : h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
             h('a', { class: 'btn btn-lg', href: 'https://github.com/LlotdBTZ/ir-simulator-dojo#readme', target: '_blank', rel: 'noopener' }, 'How it works')),
           saved
             ? h('p', { class: 'muted small', dataset: { test: 'saved-note' } },
-              `Saved progress: ${savedMeta.title}, ${fmtDuration(saved.t)} into the scenario, ${saved.actions.filter((a) => !a.type.startsWith('view.')).length} actions taken. `,
+              saved.finished
+                ? `Last run: ${savedMeta.title}${saved.result ? `, ${saved.result.verdict} with ${saved.result.score}` : ''}. `
+                : `Saved progress: ${savedMeta.title}, ${fmtDuration(saved.t)} into the scenario, ${saved.actions.filter((a) => !a.type.startsWith('view.')).length} actions taken. `,
               h('button', {
                 class: 'btn btn-sm btn-ghost', type: 'button', dataset: { test: 'discard-saved' },
                 onclick: async () => {
-                  if (await confirmDialog({ title: 'Discard saved progress?', message: `Your progress in ${savedMeta.title} will be lost.`, confirmLabel: 'Discard', danger: true })) {
+                  if (saved.finished || await confirmDialog({ title: 'Discard saved progress?', message: `Your progress in ${savedMeta.title} will be lost.`, confirmLabel: 'Discard', danger: true })) {
                     clearSave();
                     renderView();
                   }
                 },
-              }, 'Discard'))
+              }, saved.finished ? 'Dismiss' : 'Discard'))
             : null),
         h('div', { class: 'hero-panel', 'aria-hidden': 'true' },
           h('div', null, h('span', { class: 'k' }, '01:58 '), 'push denied · 203.0.113.47 · Bucharest'),

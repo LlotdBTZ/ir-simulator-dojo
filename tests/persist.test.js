@@ -84,3 +84,11 @@ test('a long clock jump fires each event at its own due time, not at the end of 
   assert.deepEqual(e.background.map((b) => (Date.parse(b.at) - start) / 1000), [360, 720]);
   assert.equal(e.clock.t, 1000);
 });
+
+test('a finished run restores as finished and grades the same, so results survive a reload', () => {
+  const original = play(s1, [...s1Steps, ['ticket.close', { key: i1.TICKET, notes: 'Contained.' }]]);
+  const restored = restore(s1, JSON.parse(JSON.stringify(snapshot(original, { finished: true }))), opts);
+  assert.equal(restored.finished, true);
+  const strip = (r) => JSON.parse(JSON.stringify(r));
+  assert.deepEqual(strip(gradeRun(restored)), strip(gradeRun(original)));
+});

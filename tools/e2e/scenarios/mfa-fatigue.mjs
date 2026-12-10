@@ -41,7 +41,11 @@ async function play(b, shot, { approvePr }) {
     await press('3'); const chatHash = location.hash;
     const before = clock.speed; await press('p'); const paused = clock.speed; await press('p'); const resumed = clock.speed;
     await press('2'); const ticketsHash = location.hash;
-    return { help, helpClosed, chatHash, before, paused, resumed, ticketsHash };`);
+    // Switch single-key shortcuts off from the rail button: keys must then do nothing
+    const toggle = async () => { await click('open-shortcuts'); T('shortcuts-toggle').click(); await press('Escape'); await wait(80); };
+    await toggle(); await press('3'); const offHash = location.hash;
+    await toggle(); await press('3'); const backOnHash = location.hash; await press('2');
+    return { help, helpClosed, chatHash, before, paused, resumed, ticketsHash, offHash, backOnHash };`);
   }
 
   // Investigate: per-user sign-ins, the approved push, the Singapore sign-in, the audit entry
@@ -138,8 +142,14 @@ async function playResume(b, shot) {
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
     type(await until(() => T('closure-notes')), 'Resumed after a reload, then closed.');
     await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
-  const cleared = await b.run(`return localStorage.getItem('ir-sim-dojo:progress') === null;`);
-  return { before, after, landing, draft, cleared };
+  const graded = await b.run(`const r = window.__dojo.result; return { verdict: r.verdict, score: r.score };`);
+
+  // Reload again: the finished run comes back as results, graded the same
+  await b.goto(await b.run(`return location.href.split('#')[0];`));
+  const finishedLanding = await b.run(`return { button: T('resume-saved')?.textContent ?? '', note: T('saved-note')?.textContent ?? '' };`);
+  await b.run(`await click('resume-saved'); await until(() => window.__dojo?.result && T('verdict'), 8000); await wait(200);`);
+  const regraded = await b.run(`const r = window.__dojo.result; return { verdict: r.verdict, score: r.score, hash: location.hash };`);
+  return { before, after, landing, draft, graded, finishedLanding, regraded };
 }
 
 export default {
@@ -159,6 +169,7 @@ export default {
         const k = r.extra.shortcuts;
         expect(k?.help && k.helpClosed, 'pressing ? opens the shortcuts dialog and Esc closes it');
         expect(k?.chatHash === '#/chat' && k.ticketsHash === '#/tickets', `number keys switch tools (got ${k?.chatHash}, ${k?.ticketsHash})`);
+        expect(k?.offHash === '#/tickets' && k.backOnHash === '#/chat', `shortcuts can be switched off and back on (off: ${k?.offHash}, on again: ${k?.backOnHash})`);
         expect(k?.paused === 0 && k.resumed === k.before && k.before > 0, `p pauses and resumes at the same speed (${k?.before} → ${k?.paused} → ${k?.resumed})`);
         const rt = r.extra.retry;
         expect(JSON.stringify(rt?.codes) === '[50126,50126]' && rt.pane.includes('50126'), `the attacker's later sign-ins fail on the old password (50126) (got ${JSON.stringify(rt?.codes)})`);
@@ -168,14 +179,15 @@ export default {
       name: 'resume',
       play: (b, shot) => playResume(b, shot),
       check(r, expect) {
-        const { before, after, landing, draft, cleared } = r.extra;
+        const { before, after, landing, draft, graded, finishedLanding, regraded } = r.extra;
         expect(landing.resume.includes('MFA fatigue') && /actions taken/.test(landing.note), `after a reload the landing page offers to resume (${landing.resume} / ${landing.note})`);
         expect(JSON.stringify(after.actions) === JSON.stringify(before.actions) && after.flags === before.flags && after.messages === before.messages && after.signIns === before.signIns,
           `the restored world matches (actions ${after.actions.length}/${before.actions.length}, flags ${after.flags}/${before.flags}, messages ${after.messages}/${before.messages})`);
-        expect(after.t >= before.t && after.t - before.t < 15 && after.speed === 0, `the clock resumes paused where it was (t ${before.t.toFixed(1)} → ${after.t.toFixed(1)}, speed ${after.speed})`);
+        expect(Math.abs(after.t - before.t) < 6 && after.speed === 0, `the clock resumes paused where it was, within the 5 s save interval (t ${before.t.toFixed(2)} → ${after.t.toFixed(2)}, speed ${after.speed})`);
         expect(draft === 'Draft that should survive a reload', `unsent chat draft restored (${JSON.stringify(draft)})`);
         expect(!r.missed.includes('revoke') && r.findingsCaught === 1, `actions from before the reload are graded (${r.findingsCaught} error caught, revoke ${r.missed.includes('revoke') ? 'missed' : 'done'})`);
-        expect(cleared, 'closing the ticket clears the saved progress');
+        expect(finishedLanding.button.startsWith('View results') && finishedLanding.note.includes(`${graded.verdict} with ${graded.score}`), `after closing and reloading, the landing page offers the results (${finishedLanding.button} / ${finishedLanding.note})`);
+        expect(regraded.hash === '#/results' && regraded.verdict === graded.verdict && regraded.score === graded.score, `the restored results match (${graded.verdict} ${graded.score} → ${regraded.verdict} ${regraded.score})`);
       },
     },
     {
