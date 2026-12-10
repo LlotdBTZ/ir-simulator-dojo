@@ -128,6 +128,17 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
         title ||= `${name(ev.from)} ${ev.type === 'pr.merge' ? 'merged' : 'closed'} #${ev.number}`;
         break;
       }
+      case 'effect': {
+        // Someone other than the responder changes the world (for example the attacker re-adding a
+        // credential). Each effect runs through an action handler as `ev.from`, so it writes the same
+        // audit entries; failures are recorded on the event, never thrown. Quiet: no toast.
+        const ctx = makeCtx(ev.from ?? 'automation');
+        const errors = (ev.effects ?? []).map((effect) => ctx.applyEffect({ actor: ev.from, ...effect })).filter(Boolean);
+        if (errors.length) (world.effectErrors ??= []).push({ eventId: ev.id, errors });
+        bus.emit('event', { event: ev, app: 'identity', title: '', preview: '', route: null, quiet: true });
+        bus.emit('change', { source: 'event', id: ev.id });
+        return;
+      }
       case 'signIn.add': {
         // Activity that keeps happening in the background (typically the attacker trying again).
         // The first variant whose `if` matches the responder's actions so far (and whose `unless`

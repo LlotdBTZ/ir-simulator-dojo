@@ -329,3 +329,73 @@ test('matchers: `latest` with `among` and `by` judges a setting changed by a pai
   assert.equal(firstMatch(log, removedNow('b'))?.seq, 2);
   assert.equal(firstMatch(log, removedNow('c')), null);
 });
+
+// ---------------- App registrations, credentials, application permissions, effect events ----------------
+function regScenario() {
+  const scn = miniScenario();
+  scn.seed.users.push({ id: 'dev', displayName: 'Dev One', userPrincipalName: 'dev@test.example' });
+  scn.seed.servicePrincipals = [
+    { id: 'sp-app', appId: 'app-1', displayName: 'Sync App' },
+    { id: 'sp-graph', appId: 'graph', displayName: 'Microsoft Graph', appRoles: [{ id: 'role-mail', value: 'Mail.Read', displayName: 'Read mail in all mailboxes' }, { id: 'role-mailrw', value: 'Mail.ReadWrite', displayName: 'Read and write mail in all mailboxes' }] },
+  ];
+  scn.seed.applications = [{
+    id: 'app-obj', appId: 'app-1', displayName: 'Sync App', owners: ['dev'],
+    passwordCredentials: [{ keyId: 'k-secret', displayName: 'rogue', hint: 'Xy~', startDateTime: '2026-01-01T03:00:00Z', endDateTime: '2028-01-01T03:00:00Z' }],
+    keyCredentials: [{ keyId: 'k-cert', displayName: 'erp', type: 'AsymmetricX509Cert', usage: 'Verify', customKeyIdentifier: 'ABCD', startDateTime: '2026-01-01T00:00:00Z', endDateTime: '2027-01-01T00:00:00Z' }],
+  }];
+  scn.seed.appRoleAssignments = [{ id: 'ara-1', principalId: 'sp-app', resourceId: 'sp-graph', appRoleId: 'role-mail', createdDateTime: '2025-01-01T00:00:00Z' }];
+  return scn;
+}
+
+test('app registrations: remove a secret, a certificate and an owner, with Microsoft Learn audit activity names', () => {
+  const engine = play(regScenario(), [
+    ['application.removePassword', { applicationId: 'app-obj', keyId: 'k-secret' }],
+    ['application.removeKey', { applicationId: 'app-1', keyId: 'k-cert' }], // by appId works too
+    ['application.removeOwner', { applicationId: 'app-obj', userId: 'dev' }],
+  ]);
+  const app = engine.select.application('app-obj');
+  assert.deepEqual([app.passwordCredentials.length, app.keyCredentials.length, app.owners.length], [0, 0, 0]);
+  const audits = engine.select.audits().filter((a) => a.live).map((a) => a.activityDisplayName);
+  assert.deepEqual(audits, ['Remove owner from application', 'Update application - Certificates and secrets management', 'Update application - Certificates and secrets management']);
+  assert.deepEqual(engine.log.map((e) => e.target), ['app-obj:k-secret', 'app-obj:k-cert', 'app-obj']);
+  assert.throws(() => engine.dispatch('application.removePassword', { applicationId: 'app-obj', keyId: 'k-secret' }), /No client secret/);
+  assert.throws(() => engine.dispatch('application.removeOwner', { applicationId: 'nope', userId: 'dev' }), /Unknown app registration/);
+});
+
+test('application permissions: resolve, remove and add app role assignments', () => {
+  const engine = play(regScenario(), [['servicePrincipal.removeAppRoleAssignment', { assignmentId: 'ara-1' }]]);
+  assert.equal(engine.select.appRoleAssignmentsFor('sp-app').length, 0);
+  assert.equal(engine.select.audits()[0].activityDisplayName, 'Remove app role assignment from service principal');
+  const e2 = play(regScenario());
+  assert.equal(e2.select.appRole('sp-graph', 'role-mail').value, 'Mail.Read');
+  assert.throws(() => e2.dispatch('servicePrincipal.addAppRoleAssignment', { servicePrincipalId: 'sp-app', resourceId: 'sp-graph', appRoleId: 'role-mail' }), /already has Mail.Read/);
+});
+
+test('effect events apply actions as someone else, write audits, and can be guarded with unless', () => {
+  const scn = regScenario();
+  scn.seed.people.push({ id: 'attacker', displayName: 'Dev One', userPrincipalName: 'dev@test.example', ipAddress: '203.0.113.9' });
+  scn.timeline.push({
+    id: 'readd', on: { type: 'application.removePassword' }, delay: 30, type: 'effect', from: 'attacker',
+    effects: [{ type: 'application.addPassword', applicationId: 'app-obj', keyId: 'k-new', displayName: 'rogue-2', endDateTime: '2028-06-01T00:00:00Z' }],
+    unless: { type: 'user.revokeSessions', target: 'dev' },
+  });
+  const e = play(scn, [['application.removePassword', { applicationId: 'app-obj', keyId: 'k-secret' }], { advance: 40 }]);
+  assert.deepEqual(e.select.application('app-obj').passwordCredentials.map((c) => c.keyId), ['k-new']);
+  const audit = e.select.audits()[0];
+  assert.equal(audit.initiatedBy.user.ipAddress, '203.0.113.9');
+  assert.ok(e.log.every((x) => x.type !== 'application.addPassword'), 'effects are not responder actions');
+  const guarded = play(scn, [['user.revokeSessions', { userId: 'dev' }], ['application.removePassword', { applicationId: 'app-obj', keyId: 'k-secret' }], { advance: 40 }]);
+  assert.deepEqual(guarded.select.application('app-obj').passwordCredentials, []);
+});
+
+test('loader: effect events need known action types; new evidence kinds are flaggable', () => {
+  const bad = regScenario();
+  bad.timeline.push({ id: 'x', at: 5, type: 'effect', effects: [{ type: 'application.teleport' }] });
+  assert.throws(() => validateScenario(bad), (e) => e.problems.some((p) => p.includes('unknown action type "application.teleport"')));
+  const engine = play(regScenario(), [
+    ['finding.flag', { kind: 'credential', id: 'app-obj:k-secret' }],
+    ['finding.flag', { kind: 'application', id: 'app-obj' }],
+    ['finding.flag', { kind: 'appRoleAssignment', id: 'ara-1' }],
+  ]);
+  assert.equal(engine.select.flags().length, 3);
+});

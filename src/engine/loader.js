@@ -9,7 +9,7 @@ export class ScenarioError extends Error {
   }
 }
 
-export const EVENT_TYPES = ['ticket.create', 'ticket.comment', 'chat.message', 'pr.open', 'pr.comment', 'pr.merge', 'pr.close', 'notify', 'signIn.add'];
+export const EVENT_TYPES = ['ticket.create', 'ticket.comment', 'chat.message', 'pr.open', 'pr.comment', 'pr.merge', 'pr.close', 'notify', 'signIn.add', 'effect'];
 
 /**
  * Validate a matcher. `eventIds` (signIn.add variants only) also allows { type: 'event', target }
@@ -72,6 +72,10 @@ export function validateScenario(scn) {
     if (typeof ev.at !== 'number' && !ev.on) problems.push(`${where}: needs "at" (seconds) or "on" (matcher)`);
     if (ev.on) checkMatcher(ev.on, `${where}.on`, problems);
     if (ev.unless) checkMatcher(ev.unless, `${where}.unless`, problems);
+    if (ev.type === 'effect') {
+      if (!Array.isArray(ev.effects) || !ev.effects.length) problems.push(`${where}: effect needs a non-empty effects array`);
+      else ev.effects.forEach((e, j) => { if (!Object.hasOwn(handlers, e?.type)) problems.push(`${where}.effects[${j}]: unknown action type "${e?.type}"`); });
+    }
     if (ev.type === 'signIn.add') {
       if (!ev.signIn || typeof ev.signIn !== 'object') problems.push(`${where}: signIn.add needs a signIn record`);
       (ev.variants ?? []).forEach((v, j) => {
@@ -168,6 +172,9 @@ export function evidenceKeys(scn) {
   add('riskDetection', seed.riskDetections);
   add('roleAssignment', seed.roleAssignments);
   add('roleEligibility', seed.roleEligibilities);
+  add('application', seed.applications);
+  add('credential', (seed.applications ?? []).flatMap((a) => [...(a.passwordCredentials ?? []), ...(a.keyCredentials ?? [])].map((c) => ({ id: `${a.id}:${c.keyId}` }))));
+  add('appRoleAssignment', seed.appRoleAssignments);
   add('pr', seed.pullRequests, (p) => p.number);
   add('chat', seed.chat?.messages);
   add('ticketComment', (seed.tickets ?? []).flatMap((t) => t.comments ?? []));

@@ -25,6 +25,12 @@ export function createWorld(seed) {
     // (microsoft.graph.authorizationPolicy).
     servicePrincipals: (s.servicePrincipals ?? []).map((sp) => ({ accountEnabled: true, replyUrls: [], tags: [], ...sp })),
     oauth2PermissionGrants: s.oauth2PermissionGrants ?? [],
+    // App registrations (microsoft.graph.application) with their owners and credentials
+    // (passwordCredential = client secret, keyCredential = certificate), and application permissions
+    // granted to service principals (microsoft.graph.appRoleAssignment, resolved against the resource
+    // service principal's appRoles).
+    applications: (s.applications ?? []).map((a) => ({ owners: [], passwordCredentials: [], keyCredentials: [], ...a })),
+    appRoleAssignments: s.appRoleAssignments ?? [],
     // Identity Protection (microsoft.graph.riskDetection, microsoft.graph.riskyUser) and
     // registered/joined devices (microsoft.graph.device).
     riskDetections: (s.riskDetections ?? []).slice().sort(byTimeDesc('detectedDateTime')),
@@ -104,6 +110,13 @@ export function createSelectors(world) {
     grantsFor: (spId) => copy(world.oauth2PermissionGrants.filter((g) => g.clientId === spId)),
     grantsForUser: (userId) => copy(world.oauth2PermissionGrants.filter((g) => g.principalId === userId)),
     authorizationPolicy: () => copy(world.authorizationPolicy),
+
+    applications: () => copy(world.applications),
+    application: (id) => copy(world.applications.find((a) => a.id === id || a.appId === id)),
+    appRoleAssignments: () => copy(world.appRoleAssignments),
+    appRoleAssignmentsFor: (spId) => copy(world.appRoleAssignments.filter((a) => a.principalId === spId)),
+    /** The app role (application permission) an assignment refers to, from the resource's appRoles. */
+    appRole: (resourceId, appRoleId) => copy((findSp(resourceId)?.appRoles ?? []).find((r) => r.id === appRoleId)),
 
     riskDetections: () => copy(world.riskDetections),
     riskDetection: (id) => copy(world.riskDetections.find((r) => r.id === id)),

@@ -11,7 +11,7 @@ export class ActionError extends Error {}
 export const REASON_MAX = 160;
 
 /** Evidence types that can be flagged as findings; answer-key targets are written as `kind:id`. */
-export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'roleAssignment', 'roleEligibility', 'pr', 'chat', 'ticketComment'];
+export const FLAG_KINDS = ['signIn', 'audit', 'user', 'authMethod', 'group', 'caPolicy', 'servicePrincipal', 'grant', 'device', 'riskDetection', 'consentSettings', 'roleAssignment', 'roleEligibility', 'application', 'credential', 'appRoleAssignment', 'pr', 'chat', 'ticketComment'];
 
 const need = (cond, msg) => {
   if (!cond) throw new ActionError(msg);
@@ -47,6 +47,12 @@ function getSp(world, id) {
   need(sp, `Unknown enterprise application: ${id}`);
   return sp;
 }
+function getApp(world, id) {
+  const a = world.applications.find((x) => x.id === id || x.appId === id);
+  need(a, `Unknown app registration: ${id}`);
+  return a;
+}
+
 function getRiskyUser(world, id) {
   const ru = world.riskyUsers.find((x) => x.id === id);
   need(ru, `User ${id} has no Identity Protection risk record`);
@@ -80,6 +86,11 @@ const userTarget = (u, modifiedProperties = []) => ({
 const groupTarget = (g) => ({ id: g.id, displayName: g.displayName, type: 'Group', modifiedProperties: [] });
 const spTarget = (sp, modifiedProperties = []) => ({ id: sp.id, displayName: sp.displayName, type: 'ServicePrincipal', modifiedProperties });
 const policyTarget = (p, modifiedProperties = []) => ({ id: p.id, displayName: p.displayName, type: 'Policy', modifiedProperties });
+const appTarget = (a, modifiedProperties = []) => ({ id: a.id, displayName: a.displayName, type: 'Application', modifiedProperties });
+/** How a credential appears in the audit log's KeyDescription property. */
+const keyDescription = (c, type) => `[KeyIdentifier=${c.keyId},KeyType=${type},KeyUsage=Verify,DisplayName=${c.displayName ?? ''}]`;
+// Microsoft Learn audit activity reference (Core Directory, ApplicationManagement)
+const CREDENTIALS_ACTIVITY = 'Update application - Certificates and secrets management';
 
 function ensureExclusions(policy) {
   policy.conditions ??= {};
@@ -290,6 +301,91 @@ export const handlers = {
       additionalDetails: [{ key: 'ConsentType', value: g.consentType }],
     });
     return { target: g.id };
+  },
+
+  // ---------------- App registrations: credentials, owners, application permissions ----------------
+  /** Remove a client secret (passwordCredential). */
+  'application.removePassword'(world, p, ctx) {
+    const app = getApp(world, p.applicationId);
+    const cred = app.passwordCredentials.find((c) => c.keyId === p.keyId);
+    need(cred, `No client secret with key ID ${p.keyId} on ${app.displayName}`);
+    app.passwordCredentials = app.passwordCredentials.filter((c) => c !== cred);
+    ctx.audit({
+      activityDisplayName: CREDENTIALS_ACTIVITY, category: 'ApplicationManagement', operationType: 'Update',
+      targetResources: [appTarget(app, [{ displayName: 'KeyDescription', oldValue: keyDescription(cred, 'Password'), newValue: '' }])],
+    });
+    return { target: `${app.id}:${cred.keyId}` };
+  },
+
+  /** Remove a certificate (keyCredential). */
+  'application.removeKey'(world, p, ctx) {
+    const app = getApp(world, p.applicationId);
+    const cred = app.keyCredentials.find((c) => c.keyId === p.keyId);
+    need(cred, `No certificate with key ID ${p.keyId} on ${app.displayName}`);
+    app.keyCredentials = app.keyCredentials.filter((c) => c !== cred);
+    ctx.audit({
+      activityDisplayName: CREDENTIALS_ACTIVITY, category: 'ApplicationManagement', operationType: 'Update',
+      targetResources: [appTarget(app, [{ displayName: 'KeyDescription', oldValue: keyDescription(cred, 'AsymmetricX509Cert'), newValue: '' }])],
+    });
+    return { target: `${app.id}:${cred.keyId}` };
+  },
+
+  /** Add a client secret. Used by timeline effects (an attacker or a pipeline), not offered to the responder. */
+  'application.addPassword'(world, p, ctx) {
+    const app = getApp(world, p.applicationId);
+    need(p.keyId && !app.passwordCredentials.some((c) => c.keyId === p.keyId), 'A new, unique keyId is required');
+    const cred = { keyId: p.keyId, displayName: p.displayName ?? null, hint: p.hint ?? null, startDateTime: p.startDateTime ?? ctx.now, endDateTime: p.endDateTime ?? null };
+    app.passwordCredentials.push(cred);
+    ctx.audit({
+      activityDisplayName: CREDENTIALS_ACTIVITY, category: 'ApplicationManagement', operationType: 'Update',
+      targetResources: [appTarget(app, [{ displayName: 'KeyDescription', oldValue: '', newValue: keyDescription(cred, 'Password') }])],
+    });
+    return { target: `${app.id}:${cred.keyId}` };
+  },
+
+  'application.removeOwner'(world, p, ctx) {
+    const app = getApp(world, p.applicationId);
+    const user = getUser(world, p.userId);
+    need(app.owners.includes(user.id), `${user.displayName} is not an owner of ${app.displayName}`);
+    app.owners = app.owners.filter((id) => id !== user.id);
+    ctx.audit({
+      activityDisplayName: 'Remove owner from application', category: 'ApplicationManagement', operationType: 'Unassign',
+      targetResources: [userTarget(user), appTarget(app)],
+    });
+    return { target: app.id };
+  },
+
+  'servicePrincipal.removeAppRoleAssignment'(world, p, ctx) {
+    const a = world.appRoleAssignments.find((x) => x.id === p.assignmentId);
+    need(a, `Unknown app role assignment: ${p.assignmentId}`);
+    world.appRoleAssignments = world.appRoleAssignments.filter((x) => x !== a);
+    const sp = world.servicePrincipals.find((x) => x.id === a.principalId);
+    const resource = world.servicePrincipals.find((x) => x.id === a.resourceId);
+    const role = (resource?.appRoles ?? []).find((r) => r.id === a.appRoleId);
+    ctx.audit({
+      activityDisplayName: 'Remove app role assignment from service principal', category: 'ApplicationManagement', operationType: 'Unassign',
+      targetResources: [
+        sp ? spTarget(sp, [{ displayName: 'AppRole.Value', oldValue: role?.value ?? a.appRoleId, newValue: '' }]) : { id: a.principalId, displayName: a.principalId, type: 'ServicePrincipal', modifiedProperties: [] },
+        ...(resource ? [spTarget(resource)] : []),
+      ],
+    });
+    return { target: a.id };
+  },
+
+  /** Grant an application permission. Used by timeline effects (for example a merged PR). */
+  'servicePrincipal.addAppRoleAssignment'(world, p, ctx) {
+    const sp = getSp(world, p.servicePrincipalId);
+    const resource = getSp(world, p.resourceId);
+    const role = (resource.appRoles ?? []).find((r) => r.id === p.appRoleId);
+    need(role, `Unknown app role ${p.appRoleId} on ${resource.displayName}`);
+    need(!world.appRoleAssignments.some((a) => a.principalId === sp.id && a.resourceId === resource.id && a.appRoleId === role.id), `${sp.displayName} already has ${role.value}`);
+    const a = { id: p.id ?? ctx.nextId('ara'), principalId: sp.id, principalDisplayName: sp.displayName, resourceId: resource.id, resourceDisplayName: resource.displayName, appRoleId: role.id, createdDateTime: ctx.now };
+    world.appRoleAssignments.push(a);
+    ctx.audit({
+      activityDisplayName: 'Add app role assignment to service principal', category: 'ApplicationManagement', operationType: 'Assign',
+      targetResources: [spTarget(sp, [{ displayName: 'AppRole.Value', oldValue: '', newValue: role.value }]), spTarget(resource)],
+    });
+    return { target: a.id };
   },
 
   'tenant.setUserConsent'(world, p, ctx) {
