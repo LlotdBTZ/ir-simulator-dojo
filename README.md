@@ -15,6 +15,8 @@
 | ![Delegated permission grants for a malicious app](docs/screenshots/enterprise-app.png) | ![Anomalous token risk detection linked to its sign-in](docs/screenshots/risk-detection.png) |
 | **Privileged roles** (scenario 4) | **The escalation in the audit log** (scenario 4) |
 | ![Privileged Role Administrator: a PIM activation and a standing eligibility with no end date](docs/screenshots/roles.png) | ![Audit entry: Global Administrator assigned to the backdoor account](docs/screenshots/audit-escalation.png) |
+| **A password spray in the sign-in log** (scenario 5) | **Password spray detections** (scenario 5) |
+| ![Sign-in log filtered to 192.0.2.: dozens of accounts failing with 50126 from rotating hosting-provider addresses, and one single-factor success](docs/screenshots/spray-sign-ins.png) | ![Risk detections: password spray on the five accounts whose passwords the attacker validated](docs/screenshots/spray-detections.png) |
 | **Team chat under pressure** | **Close the ticket** |
 | ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
 | **Results: PASS** | **Results: FAIL on a critical** |
@@ -72,6 +74,7 @@ The demo at the top of this page is generated, not screen-recorded: `npm run dem
 | 2 | **OAuth consent phishing.** A sales rep approves a "document viewer" app from a partner-themed lure. The unverified multi-tenant app reads and sends mail as its victims, spreads the lure internally, and two more users consent without reporting it. Sales insists it's a partner tool, a PR asks for tenant-wide admin consent, and a second PR proposes the real fix. | ✅ Playable |
 | 3 | **Token theft / impossible travel.** Two atypical-travel alerts. One is a finance controller on a business trip using the corporate VPN. The other is an HR partner whose session was stolen through an adversary-in-the-middle proxy and replayed without an MFA prompt, then used to register a device. Pressure to bulk-dismiss, and a PR that would trust the attacker's own IP range. | ✅ Playable |
 | 4 | **Privilege escalation.** A helpdesk analyst's account activates a forgotten PIM eligibility over lunch, creates a backdoor Global Administrator disguised as a sync account, exempts it from MFA and switches off the admin device policy. Take the tenant back in the right order without breaking break-glass, directory sync or legitimate admins. | ✅ Playable |
+| 5 | **Password spray.** One password per wave against almost every account overnight, from rotating hosting-provider addresses. Most attempts fail; find the two accounts that got in (stale "temporary" MFA exclusions) and the three whose passwords were validated where MFA held. Contain them in the right order, while a teammate wants to block IPs on the office firewall and a PR would exclude field sales from MFA. | ✅ Playable |
 
 ## Architecture
 
@@ -150,6 +153,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 2: OAuth consent phishing (enterprise apps, delegated permission grants, user consent settings)
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
+- [x] Scenario 5: password spray (pattern analysis across many accounts, validated passwords, stale MFA exclusions)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [x] Keyboard shortcuts
 - [x] Saved progress (resume a scenario after a reload)
