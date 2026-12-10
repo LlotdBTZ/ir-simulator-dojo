@@ -18,6 +18,7 @@ import privilegeEscalation from '../e2e/scenarios/privilege-escalation.mjs';
 import passwordSpray from '../e2e/scenarios/password-spray.mjs';
 import appCredentialBackdoor from '../e2e/scenarios/app-credential-backdoor.mjs';
 import helpdeskSocialEngineering from '../e2e/scenarios/helpdesk-social-engineering.mjs';
+import deviceCodePhishing from '../e2e/scenarios/device-code-phishing.mjs';
 
 const { values: opts } = parseArgs({ options: { url: { type: 'string' }, out: { type: 'string', default: 'docs/screenshots' } } });
 
@@ -56,6 +57,7 @@ const PLAN = [
   { scenario: passwordSpray, run: 'perfect', labels: { 'spray-signins': 'spray-sign-ins', 'spray-detections': 'spray-detections' } },
   { scenario: appCredentialBackdoor, run: 'perfect', labels: { 'app-credentials': 'app-credentials', 'app-signin': 'app-signin' } },
   { scenario: helpdeskSocialEngineering, run: 'perfect', labels: { 'helpdesk-ticket': 'helpdesk-ticket', 'elena-methods': 'tap-methods' } },
+  { scenario: deviceCodePhishing, run: 'perfect', labels: { 'devicecode-signins': 'devicecode-signins', ca005: 'ca005' } },
 ];
 
 mkdirSync(opts.out, { recursive: true });

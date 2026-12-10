@@ -21,6 +21,8 @@
 | ![App registration: a legitimate certificate next to a client secret added at midnight and valid for two years](docs/screenshots/app-credentials.png) | ![Service principal sign-in: the app authenticated with a client secret, and the credential key ID matches the rogue secret](docs/screenshots/app-signin.png) |
 | **What the service desk did** (scenario 7) | **What the caller was given** (scenario 7) |
 | ![Service desk ticket: the caller verified only with an employee ID and a manager's name, then MFA removed, password reset and a Temporary Access Pass read out](docs/screenshots/helpdesk-ticket.png) | ![The CFO's authentication methods: an 8-hour multi-use Temporary Access Pass still active, and the attacker's Pixel 8 Pro Authenticator](docs/screenshots/tap-methods.png) |
+| **Sign-ins by authentication protocol** (scenario 8) | **The device code block, left in report-only** (scenario 8) |
+| ![Sign-in log filtered to authentication protocol: device code; the victim's sign-in looks clean apart from the protocol](docs/screenshots/devicecode-signins.png) | ![CA005: Block device code flow, report-only, with its authentication flows condition and the documented Teams Room exception](docs/screenshots/ca005.png) |
 | **Team chat under pressure** | **Close the ticket** |
 | ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
 | **Results: PASS** | **Results: FAIL on a critical** |
@@ -35,7 +37,7 @@
 1. **Start a scenario** from the landing page and read the briefing.
 2. **Triage.** Open the ticket assigned to you in **Tickets**. Watch **Chat** and **Code review**: teammates message you as the morning goes on.
 3. **Investigate** in the **Identity console**:
-   - Sign-in logs: filter by user or app, status, error code, IP, location, application or sign-in type (interactive, non-interactive, service principal), and open a row for the basic info, location, device, authentication details and Conditional Access results.
+   - Sign-in logs: filter by user or app, status, error code, IP, location, application, sign-in type (interactive, non-interactive, service principal) or authentication protocol (for example device code), and open a row for the basic info, location, device, authentication details and Conditional Access results.
    - Audit logs; users with their authentication methods, groups, devices and roles; roles and PIM eligibilities; Conditional Access policies; enterprise applications and app registrations (owners, certificates and secrets, permissions); consent settings; risky users and risk detections.
 4. **Respond.** Contain the threat: disable or enable accounts, reset passwords, revoke sessions, delete authentication methods, manage group membership, CA exclusions and policy state, remove role assignments, app credentials, owners and permissions, revoke consent grants, disable apps and devices, and confirm or dismiss user risk. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
 5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar. Keyboard: <kbd>1</kbd>–<kbd>5</kbd> switch tools, <kbd>p</kbd> pauses, <kbd>n</kbd> skips, <kbd>+</kbd>/<kbd>-</kbd> change speed, <kbd>?</kbd> lists all shortcuts. Single-key shortcuts can be switched off from **Keyboard shortcuts** in the tool rail.
@@ -81,6 +83,7 @@ The demo at the top of this page is generated, not screen-recorded: `npm run dem
 | 5 | **Password spray.** One password per wave against almost every account overnight, from rotating hosting-provider addresses. Most attempts fail; find the two accounts that got in (stale "temporary" MFA exclusions) and the three whose passwords were validated where MFA held. Contain them in the right order, while a teammate wants to block IPs on the office firewall and a PR would exclude field sales from MFA. | ✅ Playable |
 | 6 | **App credential backdoor.** A trusted in-house app read mail across 41 mailboxes overnight, but nobody signed in as it: a developer's phished session added a client secret to the app. Tie the app's service principal sign-ins to that exact credential, evict the attacker in the right order (resetting the user isn't enough), and keep month-end invoice processing running on the legitimate certificate. | ✅ Playable |
 | 7 | **Help desk social engineering.** A caller posing as the CFO talked the service desk into removing her MFA, resetting her password and reading out a Temporary Access Pass; the attacker registered their own Authenticator and asked Accounts Payable for a $186,400 payment. Work out everything the caller was given, take all of it back in the right order (a password reset alone doesn't stop a TAP), and stop the money. | ✅ Playable |
+| 8 | **Device code phishing.** A meeting invite asked staff to "verify their device" by entering a code on the real sign-in page; two people did, approving their own MFA and handing the attacker their tokens. The sign-ins look clean apart from the authentication protocol. Find every victim, follow the tokens and the device the attacker registered, and turn on the device code block that sat in report-only, without breaking the documented exception. | ✅ Playable |
 
 ## Architecture
 
@@ -162,6 +165,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 5: password spray (pattern analysis across many accounts, validated passwords, stale MFA exclusions)
 - [x] Scenario 6: app credential backdoor (app registrations, client secrets and certificates, application permissions, service principal sign-ins)
 - [x] Scenario 7: help desk social engineering (Temporary Access Pass, security info changes, service desk process, payment fraud)
+- [x] Scenario 8: device code phishing (authentication protocol, Conditional Access authentication flows, report-only policies, device registration)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [x] Keyboard shortcuts
 - [x] Saved progress (resume a scenario after a reload)

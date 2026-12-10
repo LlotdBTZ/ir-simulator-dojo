@@ -91,6 +91,8 @@ seed: {
   //     clientCredentialType: 'clientSecret' | 'certificate', servicePrincipalCredentialKeyId: '<keyId>', servicePrincipalCredentialThumbprint,
   //     isInteractive: false, authenticationDetails: [], appliedConditionalAccessPolicies: [] }
   // The sign-in log offers a "Service principal" sign-in type, and links the credential key ID to the app's credentials.
+  // Optional beta properties: authenticationProtocol ('deviceCode', 'ropc', ...) and originalTransferMethod ('deviceCodeFlow'):
+  // shown in the details, and the log offers an Authentication protocol filter when any record has one.
 
   // Authentication methods live on the user (authenticationMethods). A Temporary Access Pass is
   //   { id, '@odata.type': '#microsoft.graph.temporaryAccessPassAuthenticationMethod', createdDateTime, startDateTime,
@@ -131,6 +133,8 @@ seed: {
                              principalId: '<user id>' | null, resourceId: '<resource service principal id>', scope: 'User.Read Mail.Read' }],
 
   // microsoft.graph.authorizationPolicy: the tenant user-consent setting. Omit for the default (users may consent to any app).
+  // Conditional Access policies may set conditions.authenticationFlows: { transferMethods: 'deviceCodeFlow' | 'authenticationTransfer' }
+  // (conditionalAccessAuthenticationFlows); appliedConditionalAccessPolicies results can be 'reportOnlyFailure' etc.
   // microsoft.graph.riskDetection (Identity Protection). requestId links a detection to the sign-in that triggered it;
   // additionalInfo is a simulator convenience shown as a note in the detection detail.
   riskDetections: [{ id, riskEventType: 'unlikelyTravel' | 'anomalousToken' | 'unfamiliarFeatures', riskLevel, riskState: 'atRisk',
