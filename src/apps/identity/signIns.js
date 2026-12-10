@@ -64,7 +64,7 @@ export function signInTable(ctx, rows, selectedId, hrefFor, { showUser = true } 
     columns: [
       { label: '', render: (s) => (ctx.select.isFlagged('signIn', s.id) ? h('span', { class: 'flag-dot', title: 'Flagged as a finding' }, '⚑') : '') },
       { label: 'Date', class: 'nowrap', render: (s) => fmtShort(s.createdDateTime, ctx.tz) },
-      showUser && { label: 'User', render: (s) => (isAppSignIn(s) ? h('span', { class: 'row', style: { gap: '6px' } }, s.servicePrincipalName, badge('App', 'info')) : s.userDisplayName) },
+      showUser && { label: 'User', render: (s) => (isAppSignIn(s) ? h('span', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap', whiteSpace: 'nowrap' } }, s.servicePrincipalName, badge('App', 'info')) : s.userDisplayName) },
       { label: 'Application', render: (s) => s.appDisplayName },
       { label: 'Status', render: (s) => statusBadge(s) },
       { label: 'Error code', class: 'mono num', render: (s) => (s.status.errorCode ? String(s.status.errorCode) : '—') },

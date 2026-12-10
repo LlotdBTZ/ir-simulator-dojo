@@ -2,7 +2,7 @@
 // secrets) and the application permissions (appRoleAssignment) granted to the app's service principal.
 import { h, mount } from '../../ui/dom.js';
 import { table, badge, kv, tabs, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
-import { fmtDateTime, fmtShort } from '../../ui/format.js';
+import { fmtDateTime } from '../../ui/format.js';
 import { slug } from './enterpriseApps.js';
 
 const expiry = (iso, now) => {
@@ -11,6 +11,13 @@ const expiry = (iso, now) => {
   return days < 0 ? badge('Expired', 'bad') : days > 365 ? badge(`${Math.round(days / 365 * 10) / 10} years`, 'warn') : badge(`${days} days`, days < 30 ? 'warn' : '');
 };
 const credentialsOf = (app) => [...app.keyCredentials, ...app.passwordCredentials];
+/** Long identifiers (key IDs, thumbprints) wrap instead of widening the table. */
+const longId = (v) => h('span', { class: 'mono small', style: { wordBreak: 'break-all' } }, v ?? '—');
+/** Start and end of a credential's validity, with how long it has left. */
+const validity = (c, ctx, now) => h('div', { class: 'small' },
+  h('div', null, fmtDateTime(c.startDateTime, ctx.tz)),
+  h('div', null, '→ ', c.endDateTime ? fmtDateTime(c.endDateTime, ctx.tz) : 'no end date'),
+  h('div', { style: { marginTop: '3px' } }, expiry(c.endDateTime, now)));
 
 export function renderAppRegistrations(el, ctx, rest) {
   const [appId, tab = 'overview'] = rest;
@@ -75,10 +82,9 @@ function renderApp(el, ctx, appId, tab) {
         table({
           columns: [
             { label: 'Description', render: (c) => c.displayName ?? '—' },
-            { label: 'Thumbprint', class: 'mono', render: (c) => c.customKeyIdentifier ?? '—' },
-            { label: 'Start date', class: 'nowrap', render: (c) => fmtShort(c.startDateTime, ctx.tz) },
-            { label: 'Expires', class: 'nowrap', render: (c) => h('span', { class: 'row', style: { gap: '6px' } }, c.endDateTime ? fmtShort(c.endDateTime, ctx.tz) : '—', expiry(c.endDateTime, now)) },
-            { label: 'Certificate ID', class: 'mono', render: (c) => c.keyId },
+            { label: 'Thumbprint', render: (c) => longId(c.customKeyIdentifier) },
+            { label: 'Valid', render: (c) => validity(c, ctx, now) },
+            { label: 'Certificate ID', render: (c) => longId(c.keyId) },
             { label: '', render: (c) => credFlag(c, 'cert') },
             { label: '', class: 'num', render: (c) => button('Remove', { kind: 'danger', size: 'sm', disabled: ro, test: `remove-cert-${slug(c.displayName ?? c.keyId)}`, onClick: () => removeCredential(c, 'cert') }) },
           ],
@@ -91,9 +97,8 @@ function renderApp(el, ctx, appId, tab) {
           columns: [
             { label: 'Description', render: (c) => c.displayName ?? '—' },
             { label: 'Value', class: 'mono', render: (c) => `${c.hint ?? ''}${'*'.repeat(12)}` },
-            { label: 'Created', class: 'nowrap', render: (c) => fmtShort(c.startDateTime, ctx.tz) },
-            { label: 'Expires', class: 'nowrap', render: (c) => h('span', { class: 'row', style: { gap: '6px' } }, c.endDateTime ? fmtShort(c.endDateTime, ctx.tz) : '—', expiry(c.endDateTime, now)) },
-            { label: 'Secret ID', class: 'mono', render: (c) => c.keyId },
+            { label: 'Valid', render: (c) => validity(c, ctx, now) },
+            { label: 'Secret ID', render: (c) => longId(c.keyId) },
             { label: '', render: (c) => credFlag(c, 'secret') },
             { label: '', class: 'num', render: (c) => button('Remove', { kind: 'danger', size: 'sm', disabled: ro, test: `remove-secret-${slug(c.displayName ?? c.keyId)}`, onClick: () => removeCredential(c, 'secret') }) },
           ],
@@ -165,7 +170,7 @@ export function appPermissionsCard(ctx, sp, { removable = false } = {}) {
         { label: 'Permission', render: (a) => h('span', { class: 'scope scope-high' }, roleOf(a)?.value ?? a.appRoleId) },
         { label: 'Description', render: (a) => h('span', { class: 'small' }, roleOf(a)?.displayName ?? '—') },
         { label: 'Type', render: () => badge('Application', 'warn') },
-        { label: 'Granted', class: 'nowrap', render: (a) => fmtShort(a.createdDateTime, ctx.tz) },
+        { label: 'Granted', class: 'nowrap', render: (a) => fmtDateTime(a.createdDateTime, ctx.tz) },
         { label: '', render: (a) => flagButton(ctx, 'appRoleAssignment', a.id, `Application permission: ${roleOf(a)?.value ?? a.appRoleId} for ${sp.displayName}`) },
         removable ? { label: '', class: 'num', render: (a) => button('Remove', { kind: 'danger', size: 'sm', disabled: ro, test: `remove-approle-${slug(roleOf(a)?.value ?? a.appRoleId)}`, onClick: () => remove(a) }) } : null,
       ].filter(Boolean),
