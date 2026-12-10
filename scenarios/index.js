@@ -65,6 +65,15 @@ export const scenarios = [
     tags: ['Identity', 'Social engineering', 'Temporary Access Pass', 'Payment fraud'],
     load: () => import('./helpdesk-social-engineering.js'),
   },
+  {
+    id: 'device-code-phishing',
+    title: 'Device code phishing',
+    summary: 'A meeting invite asked staff to "verify their device" by entering a code on the company sign-in page. MFA was enforced, so nobody worried. Find who entered the code, what the attacker got, and close the door that let them in.',
+    difficulty: 'Advanced',
+    estMinutes: 25,
+    tags: ['Identity', 'Device code phishing', 'Token theft', 'Conditional Access'],
+    load: () => import('./device-code-phishing.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
