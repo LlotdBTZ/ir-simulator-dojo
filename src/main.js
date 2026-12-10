@@ -30,19 +30,20 @@ let session = null;
 // replays them (src/engine/persist.js). Only one scenario is saved at a time.
 const SAVE_KEY = 'ir-sim-dojo:progress';
 function readSave() {
-  let snap = null;
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch { return null; } // storage disabled
+  if (raw === null) return null;
   try {
-    snap = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-  } catch { /* unreadable: treated as damaged below */ }
-  if (snap === null) return null;
-  const scenario = scenarios.find((s) => s.id === snap?.scenarioId);
-  try {
+    const snap = JSON.parse(raw);
+    const scenario = scenarios.find((s) => s.id === snap?.scenarioId);
     if (!scenario) throw new Error('Saved progress is for an unknown scenario.');
     checkSnapshot(snap, scenario);
     return snap;
   } catch (e) {
+    // Damaged, from an older version of the simulator, or for a scenario that no longer exists.
     console.warn('Discarding saved progress:', e.message);
-    clearSave(); // damaged, from an older version, or for a scenario that no longer exists
+    clearSave();
+    toast({ title: 'Saved progress was discarded', body: `${e instanceof SyntaxError ? 'Saved progress is damaged.' : e.message} Start the scenario again from the list.` });
     return null;
   }
 }
@@ -56,7 +57,9 @@ function clearSave() {
 function saveNow({ finished = false } = {}) {
   if (!session || session.engine.finished !== finished) return;
   const { engine } = session;
-  const result = finished && session.result && !session.result.error ? { verdict: session.result.verdict, score: session.result.score } : undefined;
+  // A restored finished run keeps its saved verdict until it has been graded again.
+  const result = !finished ? undefined
+    : session.result && !session.result.error ? { verdict: session.result.verdict, score: session.result.score } : session.savedResult;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot(engine, { speed: engine.clock.speed || session.resumeSpeed || 1, drafts: session.drafts, finished, result })));
   } catch { /* storage full or disabled: progress just isn't saved */ }
@@ -78,7 +81,7 @@ async function resumeSaved() {
   }
   try {
     const engine = restore(module, snap); // replays the ticket close too, if the run was finished
-    beginSession(meta, module, { engine, drafts: snap.drafts ?? {}, resumeSpeed: snap.speed });
+    beginSession(meta, module, { engine, drafts: snap.drafts ?? {}, resumeSpeed: snap.speed, savedResult: snap.result });
     if (!engine.finished) toast({ title: 'Progress restored', body: 'The clock is paused where you left off. Press p or pick a speed to continue.', timeout: 6000 });
   } catch (e) {
     console.warn('Could not restore saved progress:', e);
@@ -142,6 +145,7 @@ function beginSession(meta, module, restored = null) {
     result: null,
     grading: false,
     resumeSpeed: restored?.resumeSpeed ?? 1,
+    savedResult: restored?.savedResult,
   };
   engine.on('event', onEngineEvent);
   engine.on('change', () => scheduleRender());
@@ -293,6 +297,7 @@ function renderControls() {
   const iso = engine.clock.iso();
   const tz = engine.clock.tz;
   if (engine.finished) {
+    controls.engine = null; // the running controls must be rebuilt for the next session
     mount(controls,
       h('div', { class: 'sim-clock' }, h('span', { class: 'time' }, fmtClock(iso, tz)), h('span', { class: 'date' }, `${fmtDay(iso, tz)} · ${tzAbbr(iso, tz)}`)),
       session.grading ? h('span', { class: 'sim-next' }, 'Grading…') : h('a', { class: 'btn btn-primary', href: '#/results', dataset: { test: 'view-results' } }, 'View results'));
@@ -300,13 +305,14 @@ function renderControls() {
   }
   const next = engine.clock.nextIn();
   const existing = controls.querySelector('.sim-clock .time');
-  if (existing && controls.dataset.speed === String(engine.clock.speed) && controls.dataset.pending === String(engine.clock.pending())) {
+  if (existing && controls.engine === engine && controls.dataset.speed === String(engine.clock.speed) && controls.dataset.pending === String(engine.clock.pending())) {
     // fast path: update text only (keeps button focus stable while the clock ticks)
     existing.textContent = fmtClock(iso, tz);
     const nextEl = controls.querySelector('.sim-next');
     if (nextEl) nextEl.textContent = next === null ? 'No more scheduled events' : `Next event in ${fmtDuration(next)}`;
     return;
   }
+  controls.engine = engine;
   controls.dataset.speed = String(engine.clock.speed);
   controls.dataset.pending = String(engine.clock.pending());
   mount(controls,
@@ -399,6 +405,7 @@ function setSpeed(speed) {
   if (speed === 0 && engine.clock.speed > 0) session.resumeSpeed = engine.clock.speed;
   if (speed > 0) session.resumeSpeed = speed;
   engine.clock.setSpeed(speed);
+  saveSoon(); // a reload resumes at the chosen speed
 }
 
 /** Keyboard shortcuts (see src/ui/shortcuts.js). Clock commands only apply while the scenario runs. */

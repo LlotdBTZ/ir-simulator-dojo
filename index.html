@@ -6,6 +6,8 @@
   <title>IR Simulator Dojo</title>
   <meta name="description" content="Browser-based incident response training simulator. Investigate a fictional identity compromise with mock admin tools, respond under pressure, and get graded.">
   <meta name="color-scheme" content="light">
+  <!-- Defence in depth: only this site's own scripts, styles and images; no inline code, no network calls elsewhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/base.css">
   <link rel="stylesheet" href="assets/css/layout.css">

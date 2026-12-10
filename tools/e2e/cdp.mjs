@@ -45,21 +45,33 @@ export async function launch({ width = 1440, height = 900, headed = false } = {}
     'about:blank',
   ].filter(Boolean);
   const proc = spawn(exe, args, { stdio: 'ignore' });
+  // If anything below fails, don't leave a headless browser or its temporary profile behind.
+  const abandon = async (message) => {
+    proc.kill();
+    await sleep(300);
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* Windows may still hold a lock */ }
+    throw new Error(message);
+  };
 
   // The browser writes its chosen debugging port to DevToolsActivePort in the profile directory.
   let port;
   for (let i = 0; i < 100 && !port; i++) {
     try { port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]); } catch { await sleep(100); }
   }
-  if (!port) throw new Error(`Browser did not start: ${exe}`);
+  if (!port) await abandon(`Browser did not start: ${exe}`);
   let page;
   for (let i = 0; i < 50 && !page; i++) {
     try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page'); } catch { /* not ready */ }
     if (!page) await sleep(100);
   }
+  if (!page) await abandon('Browser started but exposed no page to control');
 
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  try {
+    await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  } catch {
+    await abandon('Could not connect to the browser over the DevTools protocol');
+  }
   let id = 0;
   const pending = new Map();
   const errors = [];

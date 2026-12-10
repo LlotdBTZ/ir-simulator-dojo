@@ -350,6 +350,9 @@ const failed = (record, status, extra = {}) => ({ ...record, status, conditional
 
 const revokedRt = { type: 'user.revokeSessions', target: U.rt };
 const disabledRt = { type: 'user.setAccountEnabled', target: U.rt, payload: { enabled: false }, latest: true };
+// Revoking sessions or an admin password reset revokes Rina's refresh tokens, including the one on the
+// rogue device: both are public-client tokens (Microsoft Learn, refresh token revocation table).
+const tokensRevokedRt = { anyOf: [revokedRt, { type: 'user.resetPassword', target: U.rt }] };
 function replayAttempt(key) {
   const when = '2026-06-09T14:00:00Z'; // replaced by the sim time when the event fires
   const used = signIn(key, { userId: U.rt, when, app: APP.exo, ip: IP.replay, loc: LOC.johannesburg, device: attackerBrowser, auth: claimAuth(when), isInteractive: false, risk: 'high', riskEvents: ['anomalousToken'] });
@@ -357,8 +360,7 @@ function replayAttempt(key) {
     signIn: used,
     variants: [
       { if: disabledRt, signIn: failed(used, FAIL.disabled) },
-      // Revoking sessions or resetting the password invalidates the stolen refresh token
-      { if: { anyOf: [revokedRt, { type: 'user.resetPassword', target: U.rt }] }, signIn: failed(used, FAIL.revoked) },
+      { if: tokensRevokedRt, signIn: failed(used, FAIL.revoked) },
     ],
   };
 }
@@ -371,7 +373,7 @@ function deviceAttempt(key) {
       { if: { type: 'device.delete', target: DEVICES.rogue.id }, skip: true },
       { if: { type: 'device.setAccountEnabled', target: DEVICES.rogue.id, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.deviceDisabled) },
       { if: disabledRt, signIn: failed(used, FAIL.disabled) },
-      { if: revokedRt, signIn: failed(used, FAIL.revoked) },
+      { if: tokensRevokedRt, signIn: failed(used, FAIL.revoked) },
     ],
   };
 }

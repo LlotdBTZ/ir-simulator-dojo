@@ -22,12 +22,24 @@ const types = {
 };
 
 export function startServer({ port = 8080, host = '127.0.0.1' } = {}) {
+  let allowedHosts = new Set();
   const server = createServer(async (req, res) => {
     try {
+      // Only answer requests addressed to this server by name, which blocks DNS-rebinding pages
+      // from reading files through it.
+      if (!allowedHosts.has(String(req.headers.host ?? '').toLowerCase())) {
+        res.writeHead(421, { 'Content-Type': 'text/plain' }).end('Misdirected request');
+        return;
+      }
       const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
       let file = normalize(join(root, urlPath));
       if (file !== root && !file.startsWith(root + sep)) {
         res.writeHead(403).end('Forbidden');
+        return;
+      }
+      // Never serve dotfiles or dot-directories (.git, .github, .env, ...)
+      if (file.slice(root.length).split(sep).some((part) => part.startsWith('.'))) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
         return;
       }
       if ((await stat(file).catch(() => null))?.isDirectory()) file = join(file, 'index.html');
@@ -43,7 +55,11 @@ export function startServer({ port = 8080, host = '127.0.0.1' } = {}) {
   });
   return new Promise((resolveStart, reject) => {
     server.once('error', reject);
-    server.listen(port, host, () => resolveStart({ server, url: `http://${host}:${server.address().port}/` }));
+    server.listen(port, host, () => {
+      const p = server.address().port;
+      allowedHosts = new Set([`${host}:${p}`, `localhost:${p}`, `127.0.0.1:${p}`]);
+      resolveStart({ server, url: `http://${host}:${p}/` });
+    });
   });
 }
 

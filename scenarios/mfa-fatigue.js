@@ -600,12 +600,24 @@ function sgAttempt(key) {
   const when = '2026-04-14T12:00:00Z'; // replaced by the sim time when the event fires
   const replay = signIn(key, { userId: U.mo, when, app: APP.exo, ip: IP.attacker2, loc: LOC.singapore, device: DEV.attackerWin, risk: 'medium', riskEvents: ['unfamiliarFeatures'], ca: caResults({ mfa: 'success' }), auth: authDetails(when, 'claim'), isInteractive: false });
   const interactive = signIn(key, { userId: U.mo, when, app: APP.exo, ip: IP.attacker2, loc: LOC.singapore, device: DEV.attackerWin, risk: 'high', riskEvents: ['unfamiliarFeatures'], ca: caResults({ mfa: 'success', risk: 'reportOnlyFailure' }), auth: authDetails(when, { push: { device: 'Pixel 7', result: 'approved' } }) });
+  // PR #214 merged: she is in CA-Exclude-MFA, so the stolen password alone is enough
+  const passwordOnly = signIn(key, { userId: U.mo, when, app: APP.exo, ip: IP.attacker2, loc: LOC.singapore, device: DEV.attackerWin, risk: 'high', riskEvents: ['unfamiliarFeatures'], excluded: true, auth: authDetails(when, null) });
+  const prMerged = { type: 'event', target: 'sam-merge' };
   return {
     signIn: failed(replay, FAIL.disabled, { authenticationDetails: authDetails(when, null) }),
     variants: [
-      { if: enabledMo, unless: revokedMo, signIn: replay },
+      // A stolen session token is password-based: revoking sessions or an admin password reset revokes it
+      { if: enabledMo, unless: { anyOf: [revokedMo, resetMo] }, signIn: replay },
+      { if: { allOf: [enabledMo, prMerged] }, unless: resetMo, signIn: passwordOnly },
       { if: enabledMo, unless: { anyOf: [resetMo, rogueGone] }, signIn: interactive },
-      { if: enabledMo, unless: resetMo, signIn: failed(interactive, FAIL.mfaRequired, { authenticationDetails: authDetails(when, { push: { device: 'iPhone 14', result: 'declined' } }) }) },
+      {
+        if: enabledMo, unless: resetMo,
+        signIn: failed(interactive, FAIL.mfaRequired, {
+          conditionalAccessStatus: 'failure',
+          appliedConditionalAccessPolicies: caResults({ mfa: 'failure', risk: 'reportOnlyFailure' }),
+          authenticationDetails: authDetails(when, { push: { device: 'iPhone 14', result: 'declined' } }),
+        }),
+      },
       { if: enabledMo, signIn: failed(interactive, FAIL.badPassword, { authenticationDetails: authDetails(when, 'badPassword') }) },
     ],
   };

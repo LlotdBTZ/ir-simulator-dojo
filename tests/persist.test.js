@@ -92,3 +92,16 @@ test('a finished run restores as finished and grades the same, so results surviv
   const strip = (r) => JSON.parse(JSON.stringify(r));
   assert.deepEqual(strip(gradeRun(restored)), strip(gradeRun(original)));
 });
+
+test('saves are validated entry by entry, and a save from a changed scenario is refused', async () => {
+  const { scenarioFingerprint } = await import('../src/engine/persist.js');
+  const snap = JSON.parse(JSON.stringify(snapshot(play(s1, [{ advance: 5 }, ['user.revokeSessions', { userId: MO }]]))));
+  for (const bad of [[null], [{}], [{ type: 'x', t: -1 }], [{ type: 'x', t: 1, payload: [] }], [{ type: 7, t: 1 }]]) {
+    assert.throws(() => checkSnapshot({ ...snap, actions: bad }, s1), /damaged/);
+  }
+  assert.equal(scenarioFingerprint(s1), snap.fingerprint);
+  const changed = structuredClone(s1);
+  changed.timeline[0] = { ...changed.timeline[0], at: (changed.timeline[0].at ?? 0) + 1 };
+  assert.notEqual(scenarioFingerprint(changed), snap.fingerprint);
+  assert.throws(() => restore(changed, snap, opts), /changed since/);
+});

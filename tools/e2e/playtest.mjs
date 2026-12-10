@@ -40,7 +40,7 @@ async function execute(baseUrl, scenario, run) {
   try {
     await b.goto(baseUrl);
     // Hide notification toasts so screenshots show the content underneath.
-    await b.run(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.toasts{display:none!important}' }));`);
+    await b.run(`document.getElementById('toasts').style.setProperty('display', 'none', 'important');`);
     await shot('landing');
     const extra = (await run.play(b, shot)) ?? {};
     await shot('results-top');

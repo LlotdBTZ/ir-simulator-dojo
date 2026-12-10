@@ -350,6 +350,8 @@ const FAIL = {
   noConsent: { errorCode: 65001, failureReason: "The user or administrator hasn't consented to use the application.", additionalDetails: null },
   appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
   deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
+  // Microsoft Learn, AADSTS53000 (DeviceNotCompliant)
+  deviceNotCompliant: { errorCode: 53000, failureReason: "Conditional Access policy requires a compliant device, and the device isn't compliant.", additionalDetails: null },
 };
 /** A copy of a sign-in record turned into a failure (no authentication steps unless `extra` gives them). */
 const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', authenticationDetails: [], ...extra });
@@ -361,7 +363,34 @@ function backdoorAttempt(key, app) {
     signIn: used,
     variants: [
       { if: { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.disabled) },
-      { if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } }, signIn: failed(used, FAIL.mfaRequired, { authenticationRequirement: 'multiFactorAuthentication', authenticationDetails: used.authenticationDetails }) },
+      // The attacker only knows the old password
+      {
+        if: { type: 'user.resetPassword', target: U.bd },
+        signIn: failed(used, FAIL.badPassword, {
+          authenticationDetails: used.authenticationDetails.map((d) => ({ ...d, succeeded: false, authenticationStepResultDetail: 'Invalid username or password or Invalid on-premise username or password.' })),
+        }),
+      },
+      // CA003 back on: Global Administrators need a compliant device, and the attacker's browser isn't one
+      {
+        if: { type: 'ca.setState', target: CA.admins, payload: { state: 'enabled' }, latest: true },
+        signIn: failed(used, FAIL.deviceNotCompliant, {
+          conditionalAccessStatus: 'failure',
+          appliedConditionalAccessPolicies: caFor({ excluded: true, admin: true }).map((pol) => (pol.id === CA.admins ? { ...pol, result: 'failure' } : pol)),
+          authenticationDetails: used.authenticationDetails,
+        }),
+      },
+      // Out of CA-Exclude-MFA, so CA001 now requires MFA the attacker can't pass (unless merging PR #251,
+      // or the responder, put the backdoor back in the group)
+      {
+        if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } },
+        unless: { anyOf: [{ type: 'event', target: 'sam-merge' }, { type: 'group.addMember', target: G.excl, payload: { userId: U.bd } }] },
+        signIn: failed(used, FAIL.mfaRequired, {
+          conditionalAccessStatus: 'failure',
+          authenticationRequirement: 'multiFactorAuthentication',
+          appliedConditionalAccessPolicies: caFor({ adminsOff: true }).map((pol) => (pol.id === CA.mfaAll ? { ...pol, result: 'failure' } : pol)),
+          authenticationDetails: used.authenticationDetails,
+        }),
+      },
     ],
   };
 }

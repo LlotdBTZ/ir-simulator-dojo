@@ -66,7 +66,7 @@ export function createTimeline({ events, onFire, getLog }) {
         t = Math.max(t, queue[0]._due);
         n += fireDue();
       }
-      t = end;
+      t = Math.max(t, end);
       return n;
     },
     /** Real-time driver: scale wall-clock seconds by the current speed. */

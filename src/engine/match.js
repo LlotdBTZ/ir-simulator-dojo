@@ -8,8 +8,9 @@
 //   minLength { field: n } trimmed string length of payload[field] must be >= n
 //   latest    true: judge only the most recent entry with this type and target ("current state"),
 //             so { type: 'user.setAccountEnabled', target: id, payload: { enabled: true }, latest: true }
-//             means "the account is enabled now", not "it was enabled at some point". Only firstMatch()
-//             (variants, grading) honors it; triggered events react to each action as it happens.
+//             means "the account is enabled now", not "it was enabled at some point". firstMatch() and
+//             allMatches() (variants, grading) honor it; matches() on a single entry (triggered events)
+//             does not, since those react to each action as it happens. `type` must be one exact type.
 // Combinators: { anyOf: [m, ...] }  earliest entry matching any
 //              { allOf: [m, ...] }  every sub-matcher matched by some entry; completes at the latest of those
 
@@ -81,7 +82,11 @@ export function firstMatch(entries, m) {
   return entries.find((e) => matches(e, m)) || null;
 }
 
-/** All entries matching a leaf/anyOf matcher, in order. */
+/** All entries matching a leaf/anyOf matcher, in order (with `latest`, at most the most recent one). */
 export function allMatches(entries, m) {
+  if (m?.latest) {
+    const e = firstMatch(entries, m);
+    return e ? [e] : [];
+  }
   return entries.filter((e) => matches(e, m));
 }

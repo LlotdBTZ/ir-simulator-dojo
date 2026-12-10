@@ -1,6 +1,19 @@
 // Tiny DOM helpers. All text goes through text nodes, so user-supplied strings are never parsed as HTML.
 
 /**
+ * URLs allowed in href/src: in-app routes (#...), relative paths, and https:, blob: or data:image/
+ * URLs. Anything else (javascript:, data:text/html, ...) throws instead of reaching the DOM.
+ */
+export function safeUrl(value) {
+  // Browsers drop tabs and newlines anywhere in a URL and leading control characters and spaces,
+  // so check the URL in that form (otherwise "java\nscript:" would slip past).
+  const url = String(value).replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+/, '');
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();
+  if (!scheme || scheme === 'https' || scheme === 'blob' || (scheme === 'data' && /^data:image\//i.test(url))) return url;
+  throw new TypeError(`h(): refusing unsafe URL "${url.slice(0, 40)}"`);
+}
+
+/**
  * Create an element.
  * h('button', { class: 'btn', onclick: fn, disabled: true, dataset: { test: 'x' } }, 'Label')
  */
@@ -15,7 +28,11 @@ export function h(tag, attrs, ...children) {
     if (key === 'class') el.className = Array.isArray(value) ? value.filter(Boolean).join(' ') : value;
     else if (key === 'dataset') Object.assign(el.dataset, value);
     else if (key === 'style' && typeof value === 'object') Object.assign(el.style, value);
-    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key.startsWith('on')) {
+      // Never let data become an inline event handler
+      if (typeof value !== 'function') throw new TypeError(`h(): ${key} must be a function`);
+      el.addEventListener(key.slice(2).toLowerCase(), value);
+    } else if (key === 'href' || key === 'src') el.setAttribute(key, safeUrl(value));
     else if (key === 'value') el.value = value;
     else if (key === 'checked') el.checked = !!value;
     else if (value === true) el.setAttribute(key, '');

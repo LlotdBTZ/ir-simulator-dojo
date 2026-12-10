@@ -130,9 +130,9 @@ describe('retries react to the current state, not to anything that ever happened
     const e = play(s2, [{ advance: 1 }, ['servicePrincipal.setAccountEnabled', { servicePrincipalId: sp, enabled: false }], ['servicePrincipal.setAccountEnabled', { servicePrincipalId: sp, enabled: true }], { advance: 360 }]);
     assert.equal(liveCode(e, 0), 0);
   });
-  test('scenario 2: disabling the user, or resetting their password, also stops the app acting as them', () => {
+  test('scenario 2: disabling the user stops the app acting as them; a password reset does not (confidential client tokens survive it)', () => {
     assert.equal(liveCode(play(s2, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i2.U.gm, enabled: false }], { advance: 360 }]), 0), 50057);
-    assert.equal(liveCode(play(s2, [{ advance: 1 }, ['user.resetPassword', { userId: i2.U.gm, forceChangePasswordNextSignIn: true }], { advance: 360 }]), 0), 50173);
+    assert.equal(liveCode(play(s2, [{ advance: 1 }, ['user.resetPassword', { userId: i2.U.gm, forceChangePasswordNextSignIn: true }], { advance: 360 }]), 0), 0);
   });
   test('scenario 3: disabling Rina or resetting her password stops the token replay', () => {
     assert.equal(liveCode(play(s3, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i3.U.rt, enabled: false }], { advance: 360 }]), 0), 50057);
@@ -141,5 +141,68 @@ describe('retries react to the current state, not to anything that ever happened
   test('scenario 4: disabling and re-enabling the backdoor lets it back in', () => {
     const e = play(s4, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i4.U.bd, enabled: false }], ['user.setAccountEnabled', { userId: i4.U.bd, enabled: true }], { advance: 360 }]);
     assert.equal(liveCode(e, 0), 0);
+  });
+});
+
+describe('retries see what teammates did and every real defense', () => {
+  test('scenario 1: merging PR #214 puts her in the MFA exclusion, so the password alone works again', () => {
+    const MO = i1.U.mo;
+    const e = play(s1, [{ advance: 1 }, ['user.revokeSessions', { userId: MO }], ['authMethod.delete', { userId: MO, methodId: i1.M.rogue }],
+      { advance: 250 }, ['pr.approve', { number: i1.PR_NUMBER, body: 'ok' }], { advance: 15 }, ['user.setAccountEnabled', { userId: MO, enabled: true }], { advance: 100 }]);
+    const si = e.select.signIns()[0];
+    assert.equal(si.status.errorCode, 0);
+    assert.equal(si.authenticationRequirement, 'singleFactorAuthentication');
+  });
+  test('scenario 1: a password reset alone revokes the stolen session token; the retry then fails on the old password', () => {
+    const MO = i1.U.mo;
+    const e = play(s1, [{ advance: 1 }, ['user.resetPassword', { userId: MO, forceChangePasswordNextSignIn: true }], ['user.setAccountEnabled', { userId: MO, enabled: true }], { advance: 360 }]);
+    assert.equal(liveCode(e, 0), 50126);
+  });
+  test('scenario 1: the MFA-required failure shows CA001 failing, not an exclusion', () => {
+    const MO = i1.U.mo;
+    const e = play(s1, [{ advance: 1 }, ['user.revokeSessions', { userId: MO }], ['authMethod.delete', { userId: MO, methodId: i1.M.rogue }], ['user.setAccountEnabled', { userId: MO, enabled: true }], { advance: 360 }]);
+    const si = e.select.signIns()[0];
+    assert.equal(si.status.errorCode, 50074);
+    assert.equal(si.conditionalAccessStatus, 'failure');
+  });
+  test('scenario 2: revoking the grant stops the app only until tenant-wide consent is granted', () => {
+    const grant = i2.GR.gm;
+    assert.equal(liveCode(play(s2, [{ advance: 1 }, ['oauth2Grant.delete', { grantId: grant }], ['servicePrincipal.grantAdminConsent', { servicePrincipalId: i2.SP.bad }], { advance: 360 }]), 0), 0);
+  });
+  test('scenario 4: resetting the backdoor password (50126) or turning CA003 back on (53000) stops it too', () => {
+    const U = i4.U;
+    assert.equal(liveCode(play(s4, [{ advance: 1 }, ['user.resetPassword', { userId: U.bd, forceChangePasswordNextSignIn: true }], { advance: 360 }]), 0), 50126);
+    const e = play(s4, [{ advance: 1 }, ['ca.setState', { policyId: i4.CA.admins, state: 'enabled' }], { advance: 360 }]);
+    assert.equal(liveCode(e, 0), 53000);
+    assert.equal(gradeRun(e).deductions.filter((d) => d.id.startsWith('attacker-access:')).length, 0);
+  });
+  test('scenario 4: merging PR #251 puts the backdoor back in the exclusion group, so removing it no longer helps', () => {
+    const U = i4.U;
+    const e = play(s4, [{ advance: 1 }, ['group.removeMember', { groupId: i4.G.excl, userId: U.bd }], { advance: 240 }, ['pr.approve', { number: i4.PR, body: 'ok' }], { advance: 130 }]);
+    assert.equal(liveCode(e, 0), 0);
+  });
+});
+
+describe('loader rules for variants and attacker access', () => {
+  const problemsOf = (scn) => { try { validateScenario(scn); return []; } catch (e) { return e.problems ?? [String(e)]; } };
+  test('"event" matchers are only allowed in signIn.add variants, and must name a timeline event', () => {
+    const scn = structuredClone(s4);
+    scn.answerKey.deductions.push({ id: 'x', points: 1, message: 'x', match: { type: 'event', target: 'sam-merge' } });
+    assert.ok(problemsOf(scn).some((p) => p.includes('only available in signIn.add variants')));
+    const scn2 = structuredClone(s4);
+    scn2.timeline.find((e) => e.type === 'signIn.add').variants[0].unless = { type: 'event', target: 'no-such-event' };
+    assert.ok(problemsOf(scn2).some((p) => p.includes('"no-such-event" is not a timeline event id')));
+  });
+  test('"latest" needs a single exact action type', () => {
+    const scn = structuredClone(s4);
+    scn.timeline.find((e) => e.type === 'signIn.add').variants[0].if = { type: ['user.setAccountEnabled', 'user.revokeSessions'], target: 'x', latest: true };
+    assert.ok(problemsOf(scn).some((p) => p.includes('"latest" needs a single exact action type')));
+  });
+  test('attackerAccess accepts the default id of a signIn.add event without an explicit id', () => {
+    const scn = structuredClone(s4);
+    const i = scn.timeline.findIndex((e) => e.id === 'backdoor-retry-1');
+    delete scn.timeline[i].id;
+    scn.answerKey.attackerAccess.events = [`ev-${i + 1}`, 'backdoor-retry-2'];
+    assert.deepEqual(problemsOf(scn), []);
   });
 });

@@ -85,7 +85,7 @@ const shot = async (label) => {
 try {
   console.log(`Recording ${baseUrl}`);
   await b.goto(baseUrl);
-  await b.run(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.toasts{display:none!important}' }));`);
+  await b.run(`document.getElementById('toasts').style.setProperty('display', 'none', 'important');`);
   await shot('landing');
   const perfect = mfaFatigue.runs.find((r) => r.name === 'perfect');
   await perfect.play(b, shot);

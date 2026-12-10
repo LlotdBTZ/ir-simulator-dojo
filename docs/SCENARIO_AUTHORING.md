@@ -195,7 +195,10 @@ The attacker doesn't stop when the ticket opens. A `signIn.add` event logs anoth
   ] }
 ```
 
-- `if` and `unless` are ordinary matchers over the action log so far. Use `latest: true` for anything the responder can undo (enabling or disabling an account, app or device), so the variant follows the current state. Every variant needs an `if`; the base `signIn` is the fallback.
+- `if` and `unless` are ordinary matchers over the action log so far. Use `latest: true` for anything the responder can undo (enabling or disabling an account, app or device), so the variant follows the current state.
+- Variants also see timeline events that have already fired, as `{ type: 'event', target: '<event id>' }`. Use this when a persona changes the world, for example `unless: { type: 'event', target: 'sam-merge' }` when a merged PR puts the user back in an MFA exclusion. PR effects don't appear in the responder's action log, so an action matcher can't see them. The loader only allows `event` matchers in variants, and checks that the id exists.
+- Cover every real containment step. If a required action, such as turning a CA policy back on or resetting a password, would stop the attacker in reality, give it a variant. Otherwise a correct response still loses attacker-access points.
+- Model token revocation the way Microsoft Entra does. Revoking sessions revokes every refresh token. An admin password reset revokes tokens issued to public clients (browser sessions, device tokens), but not tokens held by a confidential client such as a malicious web app. Microsoft Learn's "Refresh tokens in the Microsoft identity platform" page has the full table. Every variant needs an `if`; the base `signIn` is the fallback.
 - A variant's `signIn` is deep-merged over the base record, so it only needs the fields that differ (usually `status`, `conditionalAccessStatus` and `authenticationDetails`).
 - `createdDateTime` and every `authenticationStepDateTime` are set to the moment the event fires. The id defaults to `si-live-<event id>`.
 - Use real Entra error codes for failures. The bundled scenarios use 50057 (account disabled), 50126 (bad password), 50074 (MFA required), 50173 (grant revoked), 65001 (no consent), 7000112 (app disabled) and 135011 (device disabled).
@@ -269,7 +272,7 @@ Used by `timeline[].on`, `timeline[].unless` and everything in the answer key.
 { type: 'user.setAccountEnabled', target: VICTIM, payload: { enabled: true }, latest: true }   // current state (see below)
 ```
 
-A matcher normally asks "did this ever happen?". For something the responder can toggle back, add `latest: true` to ask "is it so now?": only the most recent entry with the same type and target is judged, so enabling and then disabling an account again no longer counts as enabled. Use it in `signIn.add` variants and in grading rules about state. Triggered events (`on`) ignore it, because they react to each action as it happens. It compares entries of one action type, so a pair such as `group.addMember` / `group.removeMember` can't yet be expressed as a current state.
+A matcher normally asks "did this ever happen?". For something the responder can toggle back, add `latest: true` to ask "is it so now?": only the most recent entry with the same type and target is judged, so enabling and then disabling an account again no longer counts as enabled. Use it in `signIn.add` variants and in grading rules about state (`firstMatch` and `allMatches`, so `unlessPrecededBy` too, honor it). It needs a single exact `type`: no arrays or wildcards. Triggered events (`on`) ignore it, because they react to each action as it happens. It compares entries of one action type, so a pair such as `group.addMember` / `group.removeMember` can't yet be expressed as a current state.
 
 ## `answerKey`: grading
 

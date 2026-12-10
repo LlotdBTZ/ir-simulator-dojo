@@ -68,7 +68,7 @@ try {
     };
     try {
       await b.goto(baseUrl);
-      await b.run(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.toasts{display:none!important}' }));`);
+      await b.run(`document.getElementById('toasts').style.setProperty('display', 'none', 'important');`);
       const run = step.scenario.runs.find((r) => r.name === step.run);
       await run.play(b, async (label) => {
         if (step.labels?.[label]) await save(step.labels[label]);

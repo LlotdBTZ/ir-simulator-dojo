@@ -11,20 +11,33 @@ export class ScenarioError extends Error {
 
 export const EVENT_TYPES = ['ticket.create', 'ticket.comment', 'chat.message', 'pr.open', 'pr.comment', 'pr.merge', 'pr.close', 'notify', 'signIn.add'];
 
-function checkMatcher(m, where, problems) {
+/**
+ * Validate a matcher. `eventIds` (signIn.add variants only) also allows { type: 'event', target }
+ * for a timeline event that has fired.
+ */
+function checkMatcher(m, where, problems, eventIds = null) {
   if (!m || typeof m !== 'object') return problems.push(`${where}: matcher missing`);
   if (m.anyOf || m.allOf) {
     const list = m.anyOf ?? m.allOf;
     if (!Array.isArray(list) || !list.length) problems.push(`${where}: anyOf/allOf must be a non-empty array`);
-    else list.forEach((x, i) => checkMatcher(x, `${where}[${i}]`, problems));
+    else list.forEach((x, i) => checkMatcher(x, `${where}[${i}]`, problems, eventIds));
     return;
   }
   if (!m.type) return problems.push(`${where}: matcher needs a type`);
+  if (m.type === 'event') {
+    if (!eventIds) problems.push(`${where}: "event" matchers are only available in signIn.add variants`);
+    else if (!eventIds.has(m.target)) problems.push(`${where}: "${m.target}" is not a timeline event id`);
+    return;
+  }
   const types = [].concat(m.type);
   for (const type of types) {
-    if (!type.endsWith('*') && !type.startsWith('view.') && !handlers[type]) problems.push(`${where}: unknown action type "${type}"`);
+    if (!type.endsWith('*') && !type.startsWith('view.') && !Object.hasOwn(handlers, type)) problems.push(`${where}: unknown action type "${type}"`);
   }
+  if (m.latest && (typeof m.type !== 'string' || m.type.endsWith('*'))) problems.push(`${where}: "latest" needs a single exact action type`);
 }
+
+/** Timeline event ids as the engine assigns them (explicit id, or ev-<position>). */
+const timelineIds = (scn) => (scn.timeline ?? []).map((ev, i) => ev.id ?? `ev-${i + 1}`);
 
 export function validateScenario(scn) {
   const problems = [];
@@ -46,6 +59,7 @@ export function validateScenario(scn) {
     }
   }
 
+  const eventIds = new Set(timelineIds(scn));
   scn.timeline.forEach((ev, i) => {
     const where = `timeline[${i}]${ev.id ? ` (${ev.id})` : ''}`;
     if (!EVENT_TYPES.includes(ev.type)) problems.push(`${where}: unknown event type "${ev.type}"`);
@@ -55,8 +69,8 @@ export function validateScenario(scn) {
     if (ev.type === 'signIn.add') {
       if (!ev.signIn || typeof ev.signIn !== 'object') problems.push(`${where}: signIn.add needs a signIn record`);
       (ev.variants ?? []).forEach((v, j) => {
-        checkMatcher(v.if, `${where}.variants[${j}].if`, problems);
-        if (v.unless) checkMatcher(v.unless, `${where}.variants[${j}].unless`, problems);
+        checkMatcher(v.if, `${where}.variants[${j}].if`, problems, eventIds);
+        if (v.unless) checkMatcher(v.unless, `${where}.variants[${j}].unless`, problems, eventIds);
       });
     }
   });
@@ -89,7 +103,8 @@ export function validateScenario(scn) {
   });
   if (ak.attackerAccess) {
     const aa = ak.attackerAccess;
-    const bg = new Set((scn.timeline ?? []).filter((ev) => ev.type === 'signIn.add').map((ev) => ev.id));
+    const ids = timelineIds(scn);
+    const bg = new Set((scn.timeline ?? []).flatMap((ev, i) => (ev.type === 'signIn.add' ? [ids[i]] : [])));
     if (!Array.isArray(aa.events) || !aa.events.length) problems.push('answerKey.attackerAccess.events: needs a non-empty array of signIn.add event ids');
     else for (const id of aa.events) if (!bg.has(id)) problems.push(`answerKey.attackerAccess.events: "${id}" is not a signIn.add event in the timeline`);
     if (!(aa.points >= 0)) problems.push('answerKey.attackerAccess.points: must be a number ≥ 0');

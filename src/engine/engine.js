@@ -71,7 +71,7 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
       /** Apply a declared side effect (e.g. a merged PR). Returns an error message if it could not apply. */
       applyEffect(effect) {
         const { type, actor, ...payload } = effect;
-        const fn = handlers[type];
+        const fn = Object.hasOwn(handlers, type) ? handlers[type] : null;
         if (!fn) throw new ActionError(`Unknown effect type: ${type}`);
         try {
           fn(world, payload, makeCtx(actor ?? 'automation'));
@@ -132,7 +132,11 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
         // Activity that keeps happening in the background (typically the attacker trying again).
         // The first variant whose `if` matches the responder's actions so far (and whose `unless`
         // doesn't) decides the outcome; `skip: true` means the attempt doesn't happen at all.
-        const done = log.all();
+        // Timeline events that have fired are visible too, as { type: 'event', target: <event id> },
+        // so a variant can react to what personas did (for example a teammate merging a PR).
+        const fired = timeline.history().filter((f) => !f.skipped && f.id !== ev.id)
+          .map((f, i) => ({ seq: 1e9 + i, type: 'event', target: f.id, t: f.t, payload: {} }));
+        const done = [...log.all(), ...fired];
         const variant = (ev.variants ?? []).find((v) => firstMatch(done, v.if) && !(v.unless && firstMatch(done, v.unless)));
         if (variant?.skip) return;
         const record = mergeDeep(structuredClone(ev.signIn), variant?.signIn ?? {});
@@ -182,7 +186,7 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
     }
     let target = payload.id ?? null;
     if (!view) {
-      const fn = handlers[type];
+      const fn = Object.hasOwn(handlers, type) ? handlers[type] : null;
       if (!fn) throw new ActionError(`Unknown action: ${type}`);
       ({ target } = fn(world, payload, makeCtx('responder')));
     }

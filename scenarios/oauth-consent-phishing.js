@@ -453,10 +453,17 @@ function appAttempt(key, uid, grant) {
     signIn: used,
     variants: [
       { if: appOff, signIn: failed(used, FAIL.appDisabled) },
-      { if: { anyOf: [{ type: 'oauth2Grant.delete', target: grant }, { type: 'servicePrincipal.delete', target: SP.bad }] }, signIn: failed(used, FAIL.noConsent) },
+      // Tenant-wide consent (granted directly or by merging PR #231) gives the app access again
+      {
+        if: { anyOf: [{ type: 'oauth2Grant.delete', target: grant }, { type: 'servicePrincipal.delete', target: SP.bad }] },
+        unless: { anyOf: [{ type: 'event', target: 'sam-bad-merge' }, { type: 'servicePrincipal.grantAdminConsent', target: SP.bad }] },
+        signIn: failed(used, FAIL.noConsent),
+      },
       { if: { type: 'user.setAccountEnabled', target: uid, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.disabled) },
-      // Revoking sessions or an admin password reset invalidates the refresh tokens the app holds
-      { if: { type: ['user.revokeSessions', 'user.resetPassword'], target: uid }, signIn: failed(used, FAIL.revoked) },
+      // Revoking sessions invalidates the refresh tokens the app holds. A password reset does not:
+      // the app is a confidential client, and its tokens stay alive after a reset (Microsoft Learn,
+      // "Refresh tokens in the Microsoft identity platform", token revocation table).
+      { if: { type: 'user.revokeSessions', target: uid }, signIn: failed(used, FAIL.revoked) },
     ],
   };
 }
