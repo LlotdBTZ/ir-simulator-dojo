@@ -23,8 +23,9 @@ import passwordSpray from './scenarios/password-spray.mjs';
 import appCredentialBackdoor from './scenarios/app-credential-backdoor.mjs';
 import helpdeskSocialEngineering from './scenarios/helpdesk-social-engineering.mjs';
 import deviceCodePhishing from './scenarios/device-code-phishing.mjs';
+import leaverAccountAbuse from './scenarios/leaver-account-abuse.mjs';
 
-const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray, appCredentialBackdoor, helpdeskSocialEngineering, deviceCodePhishing];
+const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray, appCredentialBackdoor, helpdeskSocialEngineering, deviceCodePhishing, leaverAccountAbuse];
 
 const { values: opts } = parseArgs({
   options: {
