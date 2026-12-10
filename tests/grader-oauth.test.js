@@ -109,3 +109,10 @@ describe('grader: OAuth consent phishing', () => {
     assert.ok(!after.deductions.some((d) => d.id === 'deleted-before-review'));
   });
 });
+
+test('a complete but slow response (containing after both attacker retries) loses 10 points and still passes', () => {
+  const r = gradeRun(play(scenario, [{ advance: 721 }, ...perfectSteps().slice(1)]));
+  assert.equal(r.deductions.filter((d) => d.id.startsWith('attacker-access:')).length, 2);
+  assert.equal(r.verdict, 'PASS');
+  assert.equal(r.score, 90);
+});

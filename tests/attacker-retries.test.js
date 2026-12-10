@@ -59,6 +59,9 @@ describe('scenario 3: token replay and the rogue device', () => {
   test('sessions revoked and device disabled: 50173 then 135011', () => {
     const e = play(s3, [{ advance: 1 }, ['user.revokeSessions', { userId: U.rt }], ['device.setAccountEnabled', { deviceObjectId: i3.rogueDevice, enabled: false }], { advance: 720 }]);
     assert.deepEqual([liveCode(e, 1), liveCode(e, 0)], [50173, 135011]);
+    // A rejected token shows no authentication steps, not "satisfied by claim in the token"
+    assert.deepEqual(e.select.signIns()[0].authenticationDetails, []);
+    assert.deepEqual(e.select.signIns()[1].authenticationDetails, []);
   });
   test('device deleted: the device attempt never happens', () => {
     const e = play(s3, [{ advance: 1 }, ['device.delete', { deviceObjectId: i3.rogueDevice }], { advance: 720 }]);

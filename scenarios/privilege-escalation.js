@@ -351,8 +351,8 @@ const FAIL = {
   appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
   deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
 };
-/** A copy of a sign-in record turned into a failure. */
-const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+/** A copy of a sign-in record turned into a failure (no authentication steps unless `extra` gives them). */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', authenticationDetails: [], ...extra });
 
 function backdoorAttempt(key, app) {
   const when = '2026-07-16T17:00:00Z'; // replaced by the sim time when the event fires
@@ -361,7 +361,7 @@ function backdoorAttempt(key, app) {
     signIn: used,
     variants: [
       { if: { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false } }, signIn: failed(used, FAIL.disabled) },
-      { if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } }, signIn: failed(used, FAIL.mfaRequired, { authenticationRequirement: 'multiFactorAuthentication' }) },
+      { if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } }, signIn: failed(used, FAIL.mfaRequired, { authenticationRequirement: 'multiFactorAuthentication', authenticationDetails: used.authenticationDetails }) },
     ],
   };
 }

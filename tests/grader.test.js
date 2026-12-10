@@ -168,3 +168,9 @@ describe('flag reasons', () => {
     assert.equal(r.score, without.score);
   });
 });
+
+test('a complete but slow response costs nothing extra: the account starts disabled, so the attacker never gets back in', () => {
+  const r = gradeRun(play(scenario, [{ advance: 721 }, ...perfectSteps().slice(1)]));
+  assert.equal(r.deductions.filter((d) => d.id.startsWith('attacker-access:')).length, 0);
+  assert.equal(r.score, 100);
+});

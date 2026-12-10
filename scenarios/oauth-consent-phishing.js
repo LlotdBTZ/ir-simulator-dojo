@@ -442,8 +442,8 @@ const FAIL = {
   appDisabled: { errorCode: 7000112, failureReason: 'The application is disabled.', additionalDetails: null },
   deviceDisabled: { errorCode: 135011, failureReason: 'Device used during the authentication is disabled.', additionalDetails: null },
 };
-/** A copy of a sign-in record turned into a failure. */
-const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', ...extra });
+/** A copy of a sign-in record turned into a failure (no authentication steps unless `extra` gives them). */
+const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', authenticationDetails: [], ...extra });
 
 const appOff = { anyOf: [{ type: 'servicePrincipal.setAccountEnabled', target: SP.bad, payload: { enabled: false } }, { type: 'servicePrincipal.delete', target: SP.bad }] };
 function appAttempt(key, uid, grant) {
