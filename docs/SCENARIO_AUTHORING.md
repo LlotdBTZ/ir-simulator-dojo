@@ -92,6 +92,11 @@ seed: {
   //     isInteractive: false, authenticationDetails: [], appliedConditionalAccessPolicies: [] }
   // The sign-in log offers a "Service principal" sign-in type, and links the credential key ID to the app's credentials.
 
+  // Authentication methods live on the user (authenticationMethods). A Temporary Access Pass is
+  //   { id, '@odata.type': '#microsoft.graph.temporaryAccessPassAuthenticationMethod', createdDateTime, startDateTime,
+  //     lifetimeInMinutes /* 10–43200 */, isUsableOnce, isUsable: true, methodUsabilityReason: 'EnabledByPolicy' }
+  // The console shows its lifetime and use, and whether it is active (until when) at the sim time. Delete it with authMethod.delete.
+
   // microsoft.graph.directoryAudit
   directoryAudits: [{
     id, activityDateTime, activityDisplayName: 'User registered security info', category, loggedByService,

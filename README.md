@@ -19,6 +19,8 @@
 | ![Sign-in log filtered to 192.0.2.: dozens of accounts failing with 50126 from rotating hosting-provider addresses, and one single-factor success](docs/screenshots/spray-sign-ins.png) | ![Risk detections: password spray on the five accounts whose passwords the attacker validated](docs/screenshots/spray-detections.png) |
 | **An app's credentials** (scenario 6) | **A service principal sign-in** (scenario 6) |
 | ![App registration: a legitimate certificate next to a client secret added at midnight and valid for two years](docs/screenshots/app-credentials.png) | ![Service principal sign-in: the app authenticated with a client secret, and the credential key ID matches the rogue secret](docs/screenshots/app-signin.png) |
+| **What the service desk did** (scenario 7) | **What the caller was given** (scenario 7) |
+| ![Service desk ticket: the caller verified only with an employee ID and a manager's name, then MFA removed, password reset and a Temporary Access Pass read out](docs/screenshots/helpdesk-ticket.png) | ![The CFO's authentication methods: an 8-hour multi-use Temporary Access Pass still active, and the attacker's Pixel 8 Pro Authenticator](docs/screenshots/tap-methods.png) |
 | **Team chat under pressure** | **Close the ticket** |
 | ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
 | **Results: PASS** | **Results: FAIL on a critical** |
@@ -78,6 +80,7 @@ The demo at the top of this page is generated, not screen-recorded: `npm run dem
 | 4 | **Privilege escalation.** A helpdesk analyst's account activates a forgotten PIM eligibility over lunch, creates a backdoor Global Administrator disguised as a sync account, exempts it from MFA and switches off the admin device policy. Take the tenant back in the right order without breaking break-glass, directory sync or legitimate admins. | ✅ Playable |
 | 5 | **Password spray.** One password per wave against almost every account overnight, from rotating hosting-provider addresses. Most attempts fail; find the two accounts that got in (stale "temporary" MFA exclusions) and the three whose passwords were validated where MFA held. Contain them in the right order, while a teammate wants to block IPs on the office firewall and a PR would exclude field sales from MFA. | ✅ Playable |
 | 6 | **App credential backdoor.** A trusted in-house app read mail across 41 mailboxes overnight, but nobody signed in as it: a developer's phished session added a client secret to the app. Tie the app's service principal sign-ins to that exact credential, evict the attacker in the right order (resetting the user isn't enough), and keep month-end invoice processing running on the legitimate certificate. | ✅ Playable |
+| 7 | **Help desk social engineering.** A caller posing as the CFO talked the service desk into removing her MFA, resetting her password and reading out a Temporary Access Pass; the attacker registered their own Authenticator and asked Accounts Payable for a $186,400 payment. Work out everything the caller was given, take all of it back in the right order (a password reset alone doesn't stop a TAP), and stop the money. | ✅ Playable |
 
 ## Architecture
 
@@ -158,6 +161,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
 - [x] Scenario 5: password spray (pattern analysis across many accounts, validated passwords, stale MFA exclusions)
 - [x] Scenario 6: app credential backdoor (app registrations, client secrets and certificates, application permissions, service principal sign-ins)
+- [x] Scenario 7: help desk social engineering (Temporary Access Pass, security info changes, service desk process, payment fraud)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [x] Keyboard shortcuts
 - [x] Saved progress (resume a scenario after a reload)
