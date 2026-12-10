@@ -47,6 +47,15 @@ export const scenarios = [
     tags: ['Identity', 'Password spray', 'MFA gaps', 'Pattern analysis'],
     load: () => import('./password-spray.js'),
   },
+  {
+    id: 'app-credential-backdoor',
+    title: 'App credential backdoor',
+    summary: 'Overnight, a trusted in-house app read mail across 41 mailboxes. Nobody signed in as it: someone gave it a new secret. Find who, prove which credential the attacker used, and evict them without breaking month-end.',
+    difficulty: 'Advanced',
+    estMinutes: 25,
+    tags: ['Identity', 'Workload identities', 'App credentials', 'Persistence'],
+    load: () => import('./app-credential-backdoor.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
