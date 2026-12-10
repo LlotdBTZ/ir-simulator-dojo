@@ -56,6 +56,15 @@ export const scenarios = [
     tags: ['Identity', 'Workload identities', 'App credentials', 'Persistence'],
     load: () => import('./app-credential-backdoor.js'),
   },
+  {
+    id: 'helpdesk-social-engineering',
+    title: 'Help desk social engineering',
+    summary: 'The service desk helped the CFO back into her account this morning. The CFO says she never called. Work out what the caller was given, take it back, and stop the money before 10 o\'clock.',
+    difficulty: 'Intermediate',
+    estMinutes: 25,
+    tags: ['Identity', 'Social engineering', 'Temporary Access Pass', 'Payment fraud'],
+    load: () => import('./helpdesk-social-engineering.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
