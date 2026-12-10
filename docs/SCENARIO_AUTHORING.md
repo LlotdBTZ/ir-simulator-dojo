@@ -86,6 +86,11 @@ seed: {
     authenticationDetails: [{ authenticationStepDateTime, authenticationMethod, authenticationMethodDetail, succeeded, authenticationStepResultDetail }],
     authenticationRequirement: 'multiFactorAuthentication',
   }],
+  // Service principal sign-ins (an app using its own credential, no user; beta signIn properties):
+  //   { ..., userId: null, userDisplayName: null, signInEventTypes: ['servicePrincipal'], servicePrincipalId, servicePrincipalName,
+  //     clientCredentialType: 'clientSecret' | 'certificate', servicePrincipalCredentialKeyId: '<keyId>', servicePrincipalCredentialThumbprint,
+  //     isInteractive: false, authenticationDetails: [], appliedConditionalAccessPolicies: [] }
+  // The sign-in log offers a "Service principal" sign-in type, and links the credential key ID to the app's credentials.
 
   // microsoft.graph.directoryAudit
   directoryAudits: [{
@@ -134,6 +139,14 @@ seed: {
   devices: [{ id, deviceId, displayName, operatingSystem, operatingSystemVersion, trustType, accountEnabled, isCompliant, isManaged,
               registrationDateTime, approximateLastSignInDateTime, registeredOwners: ['<user id>'] }],
 
+  // App registrations (microsoft.graph.application). keyId is what service principal sign-ins record.
+  applications: [{ id, appId: '<matches a servicePrincipal.appId>', displayName, description, createdDateTime, owners: ['<user id>'],
+    passwordCredentials: [{ keyId, displayName, hint: 'Qv8' /* first 3 characters */, startDateTime, endDateTime }],   // client secrets
+    keyCredentials: [{ keyId, displayName, type: 'AsymmetricX509Cert', usage: 'Verify', customKeyIdentifier: '<thumbprint>', startDateTime, endDateTime }] }],
+  // Application permissions (microsoft.graph.appRoleAssignment), resolved against the resource service
+  // principal's appRoles: give the resource (e.g. Microsoft Graph) appRoles: [{ id, value: 'Mail.Read', displayName, description }].
+  appRoleAssignments: [{ id, principalId: '<app service principal id>', resourceId: '<resource service principal id>', appRoleId, createdDateTime }],
+
   // Directory roles: definitions (unifiedRoleDefinition), active assignments (standing 'Assigned' or
   // PIM 'Activated' with an end time) and PIM eligibilities. scenarios/lib/directory-roles.js has builders.
   roleDefinitions: [{ id, displayName, description, isBuiltIn: true, isPrivileged: true }],
@@ -178,6 +191,7 @@ timeline: [
 | `pr.merge` / `pr.close` | `number`, `from` | Persona merges (applies `pr.effects`) or closes an open PR |
 | `notify` | `notify`, `app`, `route` | Toast only (reminders) |
 | `signIn.add` | `signIn`, `variants` | Adds a sign-in to the log at the current sim time, quietly (no toast) |
+| `effect` | `from`, `effects` | Someone other than the responder changes the world, quietly: each effect is `{ type: '<action type>', ...payload }` run as `from` (a person in `seed.people`), writing the same audit entries. Typical use: the attacker re-adding a credential, `on` a responder action, with `unless` |
 
 Every event may also set `notify` (toast title override), `app` (which badge to bump) and `route` (where the toast links).
 
@@ -236,6 +250,10 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `device.setAccountEnabled` | `deviceObjectId, enabled` | device object id |
 | `device.delete` | `deviceObjectId` | device object id |
 | `role.removeAssignment` | `assignmentId` | role assignment id |
+| `application.removePassword` / `application.removeKey` | `applicationId, keyId` (client secret / certificate) | `<application id>:<keyId>` |
+| `application.removeOwner` | `applicationId, userId` | application id |
+| `servicePrincipal.removeAppRoleAssignment` | `assignmentId` | app role assignment id |
+| `application.addPassword`, `servicePrincipal.addAppRoleAssignment` | for `effect` events and PR `effects` only (not offered in the UI) | `<application id>:<keyId>` / assignment id |
 | `role.removeEligibility` | `eligibilityId` | role eligibility id |
 | `ca.setState` | `policyId, state: 'enabled' \| 'disabled' \| 'enabledForReportingButNotEnforced'` | policy id |
 | `user.resetPassword` | `userId, forceChangePasswordNextSignIn` | user id |
@@ -252,7 +270,7 @@ Every responder action is logged as `{ seq, t, at, wall, type, target, payload }
 | `pr.comment` / `pr.approve` / `pr.requestChanges` | `number, body` | PR number as a string |
 | `pr.merge` | `number` | PR number as a string |
 | `pr.close` | `number, body?` | PR number as a string |
-| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.role`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
+| `view.signIn`, `view.audit`, `view.user`, `view.authMethods`, `view.group`, `view.caPolicy`, `view.servicePrincipal`, `view.appPermissions`, `view.consentSettings`, `view.riskyUser`, `view.riskDetection`, `view.device`, `view.role`, `view.application`, `view.appCredentials`, `view.pr`, `view.prFiles`, `view.ticket`, `view.channel` | `id` | the viewed object's id (logged once per object) |
 
 Identity actions also write realistic directory audit entries (`Reset password (by admin)`, `Update StsRefreshTokenValidFrom Timestamp`, `Admin deleted security info`, and so on), so the responder's own work shows up in the audit log.
 
@@ -323,6 +341,7 @@ answerKey: {
   // Planted errors. The responder catches one by flagging ANY of its targets with "⚑ Flag".
   // Targets are "kind:id" keys; kinds: signIn, audit, user, authMethod, group, caPolicy,
   // servicePrincipal, grant, device, riskDetection, consentSettings (id 'authorizationPolicy'), roleAssignment, roleEligibility,
+  // application, credential (id '<application id>:<keyId>'), appRoleAssignment,
   // pr (the PR number), chat (message id = timeline event id), ticketComment (comment id = event id).
   // Points must sum to weights.findings; the loader checks every target exists.
   findings: [

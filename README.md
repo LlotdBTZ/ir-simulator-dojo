@@ -17,6 +17,8 @@
 | ![Privileged Role Administrator: a PIM activation and a standing eligibility with no end date](docs/screenshots/roles.png) | ![Audit entry: Global Administrator assigned to the backdoor account](docs/screenshots/audit-escalation.png) |
 | **A password spray in the sign-in log** (scenario 5) | **Password spray detections** (scenario 5) |
 | ![Sign-in log filtered to 192.0.2.: dozens of accounts failing with 50126 from rotating hosting-provider addresses, and one single-factor success](docs/screenshots/spray-sign-ins.png) | ![Risk detections: password spray on the five accounts whose passwords the attacker validated](docs/screenshots/spray-detections.png) |
+| **An app's credentials** (scenario 6) | **A service principal sign-in** (scenario 6) |
+| ![App registration: a legitimate certificate next to a client secret added at midnight and valid for two years](docs/screenshots/app-credentials.png) | ![Service principal sign-in: the app authenticated with a client secret, and the credential key ID matches the rogue secret](docs/screenshots/app-signin.png) |
 | **Team chat under pressure** | **Close the ticket** |
 | ![Manager asking for access to be restored](docs/screenshots/chat.png) | ![Close dialog listing flagged findings with reasons, and closure notes](docs/screenshots/close-ticket.png) |
 | **Results: PASS** | **Results: FAIL on a critical** |
@@ -31,9 +33,9 @@
 1. **Start a scenario** from the landing page and read the briefing.
 2. **Triage.** Open the ticket assigned to you in **Tickets**. Watch **Chat** and **Code review**: teammates message you as the morning goes on.
 3. **Investigate** in the **Identity console**:
-   - Sign-in logs: filter by user, status, IP, location or app, and open a row for the basic info, location, device, authentication details and Conditional Access results.
-   - Audit logs, users and their authentication methods, groups, and Conditional Access policies.
-4. **Respond.** Contain the threat: disable or enable the account, reset the password, revoke sessions, delete authentication methods, and manage group membership or CA exclusions. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
+   - Sign-in logs: filter by user or app, status, error code, IP, location, application or sign-in type (interactive, non-interactive, service principal), and open a row for the basic info, location, device, authentication details and Conditional Access results.
+   - Audit logs; users with their authentication methods, groups, devices and roles; roles and PIM eligibilities; Conditional Access policies; enterprise applications and app registrations (owners, certificates and secrets, permissions); consent settings; risky users and risk detections.
+4. **Respond.** Contain the threat: disable or enable accounts, reset passwords, revoke sessions, delete authentication methods, manage group membership, CA exclusions and policy state, remove role assignments, app credentials, owners and permissions, revoke consent grants, disable apps and devices, and confirm or dismiss user risk. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
 5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar. Keyboard: <kbd>1</kbd>–<kbd>5</kbd> switch tools, <kbd>p</kbd> pauses, <kbd>n</kbd> skips, <kbd>+</kbd>/<kbd>-</kbd> change speed, <kbd>?</kbd> lists all shortcuts. Single-key shortcuts can be switched off from **Keyboard shortcuts** in the tool rail.
 6. **Flag the planted errors.** The briefing tells you how many there are. Use **⚑ Flag** on the evidence wherever you find it (a sign-in, audit entry, authentication method, app, grant, device, risk detection, policy, PR, chat message or ticket comment), and review them on the **Findings** page, where you can add a one-line reason to each flag (not scored, but shown in your debrief next to the error it caught). Flagging something harmless is a false positive and costs points; some evidence is a deliberate decoy.
 7. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
@@ -75,6 +77,7 @@ The demo at the top of this page is generated, not screen-recorded: `npm run dem
 | 3 | **Token theft / impossible travel.** Two atypical-travel alerts. One is a finance controller on a business trip using the corporate VPN. The other is an HR partner whose session was stolen through an adversary-in-the-middle proxy and replayed without an MFA prompt, then used to register a device. Pressure to bulk-dismiss, and a PR that would trust the attacker's own IP range. | ✅ Playable |
 | 4 | **Privilege escalation.** A helpdesk analyst's account activates a forgotten PIM eligibility over lunch, creates a backdoor Global Administrator disguised as a sync account, exempts it from MFA and switches off the admin device policy. Take the tenant back in the right order without breaking break-glass, directory sync or legitimate admins. | ✅ Playable |
 | 5 | **Password spray.** One password per wave against almost every account overnight, from rotating hosting-provider addresses. Most attempts fail; find the two accounts that got in (stale "temporary" MFA exclusions) and the three whose passwords were validated where MFA held. Contain them in the right order, while a teammate wants to block IPs on the office firewall and a PR would exclude field sales from MFA. | ✅ Playable |
+| 6 | **App credential backdoor.** A trusted in-house app read mail across 41 mailboxes overnight, but nobody signed in as it: a developer's phished session added a client secret to the app. Tie the app's service principal sign-ins to that exact credential, evict the attacker in the right order (resetting the user isn't enough), and keep month-end invoice processing running on the legitimate certificate. | ✅ Playable |
 
 ## Architecture
 
@@ -154,6 +157,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
 - [x] Scenario 5: password spray (pattern analysis across many accounts, validated passwords, stale MFA exclusions)
+- [x] Scenario 6: app credential backdoor (app registrations, client secrets and certificates, application permissions, service principal sign-ins)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [x] Keyboard shortcuts
 - [x] Saved progress (resume a scenario after a reload)

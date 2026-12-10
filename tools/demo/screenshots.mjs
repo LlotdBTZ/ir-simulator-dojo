@@ -16,6 +16,7 @@ import oauthConsentPhishing from '../e2e/scenarios/oauth-consent-phishing.mjs';
 import tokenTheft from '../e2e/scenarios/token-theft.mjs';
 import privilegeEscalation from '../e2e/scenarios/privilege-escalation.mjs';
 import passwordSpray from '../e2e/scenarios/password-spray.mjs';
+import appCredentialBackdoor from '../e2e/scenarios/app-credential-backdoor.mjs';
 
 const { values: opts } = parseArgs({ options: { url: { type: 'string' }, out: { type: 'string', default: 'docs/screenshots' } } });
 
@@ -52,6 +53,7 @@ const PLAN = [
   { scenario: tokenTheft, run: 'perfect', labels: { 'replayed-signin': 'sign-in-logs', detection: 'risk-detection' } },
   { scenario: privilegeEscalation, run: 'perfect', labels: { 'role-pra': 'roles', 'audit-ga': 'audit-escalation' } },
   { scenario: passwordSpray, run: 'perfect', labels: { 'spray-signins': 'spray-sign-ins', 'spray-detections': 'spray-detections' } },
+  { scenario: appCredentialBackdoor, run: 'perfect', labels: { 'app-credentials': 'app-credentials', 'app-signin': 'app-signin' } },
 ];
 
 mkdirSync(opts.out, { recursive: true });
