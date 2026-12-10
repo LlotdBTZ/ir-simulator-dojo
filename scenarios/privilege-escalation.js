@@ -379,11 +379,11 @@ function backdoorAttempt(key, app) {
           authenticationDetails: used.authenticationDetails,
         }),
       },
-      // Out of CA-Exclude-MFA, so CA001 now requires MFA the attacker can't pass (unless merging PR #251,
-      // or the responder, put the backdoor back in the group)
+      // Out of CA-Exclude-MFA now, so CA001 requires MFA the attacker can't pass (unless merging PR #251
+      // put the backdoor back in the group)
       {
-        if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } },
-        unless: { anyOf: [{ type: 'event', target: 'sam-merge' }, { type: 'group.addMember', target: G.excl, payload: { userId: U.bd } }] },
+        if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd }, latest: { among: ['group.addMember', 'group.removeMember'], by: ['userId'] } },
+        unless: { type: 'event', target: 'sam-merge' },
         signIn: failed(used, FAIL.mfaRequired, {
           conditionalAccessStatus: 'failure',
           authenticationRequirement: 'multiFactorAuthentication',

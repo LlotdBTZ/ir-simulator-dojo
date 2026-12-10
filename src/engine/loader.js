@@ -34,6 +34,12 @@ function checkMatcher(m, where, problems, eventIds = null) {
     if (!type.endsWith('*') && !type.startsWith('view.') && !Object.hasOwn(handlers, type)) problems.push(`${where}: unknown action type "${type}"`);
   }
   if (m.latest && (typeof m.type !== 'string' || m.type.endsWith('*'))) problems.push(`${where}: "latest" needs a single exact action type`);
+  if (m.latest && typeof m.latest === 'object') {
+    const { among, by = [] } = m.latest;
+    if (!Array.isArray(among) || !among.includes(m.type)) problems.push(`${where}: latest.among must list the action types of the setting, including "${m.type}"`);
+    else for (const t of among) if (!Object.hasOwn(handlers, t)) problems.push(`${where}: latest.among has unknown action type "${t}"`);
+    if (!Array.isArray(by) || by.some((f) => m.payload?.[f] === undefined)) problems.push(`${where}: every latest.by field must be set in the matcher's payload`);
+  }
 }
 
 /** Timeline event ids as the engine assigns them (explicit id, or ev-<position>). */

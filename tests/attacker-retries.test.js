@@ -206,3 +206,21 @@ describe('loader rules for variants and attacker access', () => {
     assert.deepEqual(problemsOf(scn), []);
   });
 });
+
+test('scenario 4: removing the backdoor from the exclusion and adding it back lets it in again', () => {
+  const U = i4.U;
+  const e = play(s4, [{ advance: 1 }, ['group.removeMember', { groupId: i4.G.excl, userId: U.bd }], ['group.addMember', { groupId: i4.G.excl, userId: U.bd }], { advance: 360 }]);
+  assert.equal(liveCode(e, 0), 0);
+  const e2 = play(s4, [{ advance: 1 }, ['group.removeMember', { groupId: i4.G.excl, userId: U.bd }], { advance: 360 }]);
+  assert.equal(liveCode(e2, 0), 50074);
+});
+
+test('loader: latest.among must include the matcher type and latest.by fields must be in the payload', () => {
+  const scn = structuredClone(s4);
+  const v = scn.timeline.find((ev) => ev.id === 'backdoor-retry-1').variants.find((x) => x.if.latest?.among);
+  v.if = { ...v.if, latest: { among: ['group.addMember'], by: ['nope'] } };
+  let problems = [];
+  try { validateScenario(scn); } catch (err) { problems = err.problems; }
+  assert.ok(problems.some((p) => p.includes('latest.among must list')));
+  assert.ok(problems.some((p) => p.includes('latest.by field')));
+});

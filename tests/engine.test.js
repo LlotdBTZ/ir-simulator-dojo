@@ -315,3 +315,17 @@ test('matchers: `latest` judges only the most recent entry with the same type an
   assert.equal(firstMatch(log, { ...enabledNow('u1'), latest: undefined })?.seq, 1, 'without latest, history counts');
   assert.equal(firstMatch(log, enabledNow('u3')), null);
 });
+
+test('matchers: `latest` with `among` and `by` judges a setting changed by a pair of actions', async () => {
+  const { firstMatch } = await import('../src/engine/match.js');
+  const removedNow = (userId) => ({ type: 'group.removeMember', target: 'g1', payload: { userId }, latest: { among: ['group.addMember', 'group.removeMember'], by: ['userId'] } });
+  const log = [
+    { seq: 1, type: 'group.removeMember', target: 'g1', payload: { userId: 'a' } },
+    { seq: 2, type: 'group.removeMember', target: 'g1', payload: { userId: 'b' } },
+    { seq: 3, type: 'group.addMember', target: 'g1', payload: { userId: 'a' } }, // a is back in
+    { seq: 4, type: 'group.addMember', target: 'g2', payload: { userId: 'b' } }, // another group
+  ];
+  assert.equal(firstMatch(log, removedNow('a')), null);
+  assert.equal(firstMatch(log, removedNow('b'))?.seq, 2);
+  assert.equal(firstMatch(log, removedNow('c')), null);
+});
