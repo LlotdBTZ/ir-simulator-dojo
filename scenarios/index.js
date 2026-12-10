@@ -74,6 +74,15 @@ export const scenarios = [
     tags: ['Identity', 'Device code phishing', 'Token theft', 'Conditional Access'],
     load: () => import('./device-code-phishing.js'),
   },
+  {
+    id: 'leaver-account-abuse',
+    title: 'Leaver account abuse',
+    summary: 'Someone downloaded 412 customer contracts overnight using the account of an employee who left in October. Nobody broke in: the account was never switched off. Find out what else was missed, and close it down properly.',
+    difficulty: 'Intermediate',
+    estMinutes: 20,
+    tags: ['Identity', 'Account lifecycle', 'Insider risk', 'Offboarding'],
+    load: () => import('./leaver-account-abuse.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
