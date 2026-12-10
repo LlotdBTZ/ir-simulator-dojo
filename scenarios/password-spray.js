@@ -470,7 +470,7 @@ export default {
     directoryAudits,
     tickets: [
       {
-        key: 'HD-3990', type: 'Service request', summary: 'New starter: Leo Brandt (Sales), start 8 June', status: 'Resolved', priority: 'Medium', reporter: 'People team', assignee: 'jordan', labels: ['onboarding'],
+        key: 'HD-3990', type: 'Service request', summary: 'New starter: Leo Brandt (Sales), start 8 June', status: 'Closed', priority: 'Medium', reporter: 'People team', assignee: 'jordan', labels: ['onboarding'],
         createdDateTime: '2026-06-03T14:00:00Z', updatedDateTime: '2026-06-08T14:25:00Z',
         description: 'Laptop, accounts and Sales distribution lists for Leo Brandt, starting Monday 8 June.',
         comments: [{ id: 'hd3990-c1', author: 'jordan', body: 'Account created. Added to CA-Exclude-MFA for now so he can sign in on day one; he\'ll register the Authenticator app this week and I\'ll take him out again.', createdDateTime: '2026-06-08T14:24:00Z' }],

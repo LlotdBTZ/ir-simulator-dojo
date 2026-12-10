@@ -288,7 +288,7 @@ export default {
     directoryAudits,
     tickets: [
       {
-        key: 'HD-4521', type: 'Service request', summary: 'VIP: CFO locked out, new phone, board pack due', status: 'Resolved', priority: 'High', reporter: 'Elena Vasquez (phone)', assignee: 'jordan', labels: ['vip', 'mfa-reset'],
+        key: 'HD-4521', type: 'Service request', summary: 'VIP: CFO locked out, new phone, board pack due', status: 'Closed', priority: 'High', reporter: 'Elena Vasquez (phone)', assignee: 'jordan', labels: ['vip', 'mfa-reset'],
         createdDateTime: '2026-11-09T13:06:10Z', updatedDateTime: '2026-11-09T13:13:20Z',
         description: 'Caller says she is Elena Vasquez (CFO), travelling, with a new phone. The Authenticator app isn\'t set up on it and she is locked out. Needs access urgently to send the board pack.',
         comments: [
@@ -297,7 +297,7 @@ export default {
         ],
       },
       {
-        key: 'HD-4518', type: 'Service request', summary: 'New starter: Nina Patel (Finance), first day Friday', status: 'Resolved', priority: 'Medium', reporter: 'People team', assignee: 'jordan', labels: ['onboarding'],
+        key: 'HD-4518', type: 'Service request', summary: 'New starter: Nina Patel (Finance), first day Friday', status: 'Closed', priority: 'Medium', reporter: 'People team', assignee: 'jordan', labels: ['onboarding'],
         createdDateTime: '2026-11-04T15:00:00Z', updatedDateTime: '2026-11-06T14:10:00Z',
         description: 'Account, laptop and Finance access for Nina Patel, starting Friday 6 November.',
         comments: [{ id: 'hd4518-tap', author: 'jordan', body: 'Nina came to the desk in person with her badge; her manager Elena Vasquez approved by email. Issued a one-time TAP (1 hour) and she set up the Authenticator app at the desk.', createdDateTime: '2026-11-06T14:10:00Z' }],
