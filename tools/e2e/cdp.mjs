@@ -76,11 +76,21 @@ export async function launch({ width = 1440, height = 900, headed = false } = {}
       errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
     } else if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
       errors.push(`${msg.params.entry.text} ${msg.params.entry.url ?? ''}`.trim());
+    } else if (msg.method === 'Page.javascriptDialogOpening') {
+      // A native dialog (alert, confirm, beforeunload) blocks the page and every pending evaluate.
+      errors.push(`Unexpected ${msg.params.type} dialog: ${msg.params.message}`);
+      send('Page.handleJavaScriptDialog', { accept: msg.params.type !== 'beforeunload' }).catch(() => {});
     }
   });
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  // Every command times out, so a stuck page fails the run with the step that hung instead of
+  // hanging until the CI job is cancelled.
+  const send = (method, params = {}, timeoutMs = 60000) => new Promise((resolve, reject) => {
     const n = ++id;
-    pending.set(n, { resolve, reject });
+    const timer = setTimeout(() => {
+      pending.delete(n);
+      reject(new Error(`CDP ${method} timed out after ${timeoutMs / 1000}s` + (params.expression ? `\n--- script ---\n${params.expression.replace(PRELUDE, '').slice(0, 400)}` : '')));
+    }, timeoutMs);
+    pending.set(n, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     ws.send(JSON.stringify({ id: n, method, params }));
   });
   await send('Runtime.enable');

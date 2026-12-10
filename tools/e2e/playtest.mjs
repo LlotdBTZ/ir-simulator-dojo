@@ -89,6 +89,7 @@ try {
     for (const run of scenario.runs) {
       const label = `${scenario.id} / ${run.name}`;
       const expect = (cond, text) => checks.push({ ok: !!cond, label: `${label}: ${text}` });
+      console.log(`▶ ${label}`);
       try {
         const r = await execute(baseUrl, scenario, run);
         run.check(r, expect);
