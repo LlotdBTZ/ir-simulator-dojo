@@ -20,8 +20,9 @@ import oauthConsentPhishing from './scenarios/oauth-consent-phishing.mjs';
 import tokenTheft from './scenarios/token-theft.mjs';
 import privilegeEscalation from './scenarios/privilege-escalation.mjs';
 import passwordSpray from './scenarios/password-spray.mjs';
+import appCredentialBackdoor from './scenarios/app-credential-backdoor.mjs';
 
-const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray];
+const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray, appCredentialBackdoor];
 
 const { values: opts } = parseArgs({
   options: {
