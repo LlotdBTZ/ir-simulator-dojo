@@ -22,8 +22,9 @@ import privilegeEscalation from './scenarios/privilege-escalation.mjs';
 import passwordSpray from './scenarios/password-spray.mjs';
 import appCredentialBackdoor from './scenarios/app-credential-backdoor.mjs';
 import helpdeskSocialEngineering from './scenarios/helpdesk-social-engineering.mjs';
+import deviceCodePhishing from './scenarios/device-code-phishing.mjs';
 
-const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray, appCredentialBackdoor, helpdeskSocialEngineering];
+const SCENARIOS = [mfaFatigue, oauthConsentPhishing, tokenTheft, privilegeEscalation, passwordSpray, appCredentialBackdoor, helpdeskSocialEngineering, deviceCodePhishing];
 
 const { values: opts } = parseArgs({
   options: {
