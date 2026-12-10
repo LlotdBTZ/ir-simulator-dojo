@@ -51,6 +51,7 @@ export const RISK_EVENT_LABELS = {
   unfamiliarFeatures: 'Unfamiliar sign-in properties',
   anonymizedIPAddress: 'Anonymous IP address',
   maliciousIPAddress: 'Malicious IP address',
+  passwordSpray: 'Password spray',
 };
 
 export const CA_STATE_LABELS = {
