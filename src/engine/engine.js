@@ -205,7 +205,9 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
     let last = wallClock();
     timer = setInterval(() => {
       const nowMs = wallClock();
-      const dt = (nowMs - last) / 1000;
+      // At most 1 s of wall time per tick: after a laptop sleeps or a background tab is throttled,
+      // the sim resumes where it was instead of jumping ahead and firing everything at once.
+      const dt = Math.min(1, Math.max(0, (nowMs - last) / 1000));
       last = nowMs;
       timeline.tick(dt);
       bus.emit('tick', { t: timeline.now });

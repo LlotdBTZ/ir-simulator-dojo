@@ -6,6 +6,10 @@
 //   targetIn  any of these targets
 //   payload   deep subset match against the action payload
 //   minLength { field: n } trimmed string length of payload[field] must be >= n
+//   latest    true: judge only the most recent entry with this type and target ("current state"),
+//             so { type: 'user.setAccountEnabled', target: id, payload: { enabled: true }, latest: true }
+//             means "the account is enabled now", not "it was enabled at some point". Only firstMatch()
+//             (variants, grading) honors it; triggered events react to each action as it happens.
 // Combinators: { anyOf: [m, ...] }  earliest entry matching any
 //              { allOf: [m, ...] }  every sub-matcher matched by some entry; completes at the latest of those
 
@@ -66,6 +70,13 @@ export function firstMatch(entries, m) {
       if (e && (!best || e.seq < best.seq)) best = e;
     }
     return best;
+  }
+  if (m.latest) {
+    const { payload, minLength, latest, ...key } = m;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (matches(entries[i], key)) return matches(entries[i], m) ? entries[i] : null;
+    }
+    return null;
   }
   return entries.find((e) => matches(e, m)) || null;
 }

@@ -195,7 +195,7 @@ The attacker doesn't stop when the ticket opens. A `signIn.add` event logs anoth
   ] }
 ```
 
-- `if` and `unless` are ordinary matchers over the action log so far. Every variant needs an `if`; the base `signIn` is the fallback.
+- `if` and `unless` are ordinary matchers over the action log so far. Use `latest: true` for anything the responder can undo (enabling or disabling an account, app or device), so the variant follows the current state. Every variant needs an `if`; the base `signIn` is the fallback.
 - A variant's `signIn` is deep-merged over the base record, so it only needs the fields that differ (usually `status`, `conditionalAccessStatus` and `authenticationDetails`).
 - `createdDateTime` and every `authenticationStepDateTime` are set to the moment the event fires. The id defaults to `si-live-<event id>`.
 - Use real Entra error codes for failures. The bundled scenarios use 50057 (account disabled), 50126 (bad password), 50074 (MFA required), 50173 (grant revoked), 65001 (no consent), 7000112 (app disabled) and 135011 (device disabled).
@@ -266,7 +266,10 @@ Used by `timeline[].on`, `timeline[].unless` and everything in the answer key.
 { type: 'chat.post', minLength: { text: 25 } }                  // trimmed payload string length
 { anyOf: [m1, m2] }                                             // earliest entry matching any
 { allOf: [m1, m2] }                                             // all satisfied (by any entries); completes at the latest
+{ type: 'user.setAccountEnabled', target: VICTIM, payload: { enabled: true }, latest: true }   // current state (see below)
 ```
+
+A matcher normally asks "did this ever happen?". For something the responder can toggle back, add `latest: true` to ask "is it so now?": only the most recent entry with the same type and target is judged, so enabling and then disabling an account again no longer counts as enabled. Use it in `signIn.add` variants and in grading rules about state. Triggered events (`on`) ignore it, because they react to each action as it happens. It compares entries of one action type, so a pair such as `group.addMember` / `group.removeMember` can't yet be expressed as a current state.
 
 ## `answerKey`: grading
 

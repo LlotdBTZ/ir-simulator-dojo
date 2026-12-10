@@ -45,3 +45,12 @@ test('speed steps stay within the available speeds', () => {
 test('every documented shortcut has a label', () => {
   for (const s of SHORTCUTS) assert.ok(s.keys.length && s.label);
 });
+
+test('shortcuts still work after clicking a checkbox or button, but not in text inputs; held keys and IME composition are ignored', () => {
+  assert.deepEqual(commandFor(key('p', { target: { tagName: 'INPUT', type: 'checkbox' } })), { cmd: 'pause' });
+  assert.deepEqual(commandFor(key('p', { target: { tagName: 'INPUT', type: 'radio' } })), { cmd: 'pause' });
+  assert.equal(commandFor(key('p', { target: { tagName: 'INPUT', type: 'search' } })), null);
+  assert.equal(commandFor(key('p', { target: { tagName: 'INPUT' } })), null);
+  assert.equal(commandFor(key('n', { repeat: true })), null);
+  assert.equal(commandFor(key('n', { isComposing: true })), null);
+});

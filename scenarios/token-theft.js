@@ -349,10 +349,18 @@ const FAIL = {
 const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', authenticationDetails: [], ...extra });
 
 const revokedRt = { type: 'user.revokeSessions', target: U.rt };
+const disabledRt = { type: 'user.setAccountEnabled', target: U.rt, payload: { enabled: false }, latest: true };
 function replayAttempt(key) {
   const when = '2026-06-09T14:00:00Z'; // replaced by the sim time when the event fires
   const used = signIn(key, { userId: U.rt, when, app: APP.exo, ip: IP.replay, loc: LOC.johannesburg, device: attackerBrowser, auth: claimAuth(when), isInteractive: false, risk: 'high', riskEvents: ['anomalousToken'] });
-  return { signIn: used, variants: [{ if: revokedRt, signIn: failed(used, FAIL.revoked) }] };
+  return {
+    signIn: used,
+    variants: [
+      { if: disabledRt, signIn: failed(used, FAIL.disabled) },
+      // Revoking sessions or resetting the password invalidates the stolen refresh token
+      { if: { anyOf: [revokedRt, { type: 'user.resetPassword', target: U.rt }] }, signIn: failed(used, FAIL.revoked) },
+    ],
+  };
 }
 function deviceAttempt(key) {
   const when = '2026-06-09T14:00:00Z';
@@ -361,7 +369,8 @@ function deviceAttempt(key) {
     signIn: used,
     variants: [
       { if: { type: 'device.delete', target: DEVICES.rogue.id }, skip: true },
-      { if: { type: 'device.setAccountEnabled', target: DEVICES.rogue.id, payload: { enabled: false } }, signIn: failed(used, FAIL.deviceDisabled) },
+      { if: { type: 'device.setAccountEnabled', target: DEVICES.rogue.id, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.deviceDisabled) },
+      { if: disabledRt, signIn: failed(used, FAIL.disabled) },
       { if: revokedRt, signIn: failed(used, FAIL.revoked) },
     ],
   };

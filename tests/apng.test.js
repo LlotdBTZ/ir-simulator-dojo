@@ -49,3 +49,9 @@ test('rejects frames of different sizes and non-PNG input', () => {
   assert.throws(() => assembleApng([Buffer.from('not a png')], [100]), /Not a PNG/);
   assert.throws(() => assembleApng([], []), /No frames/);
 });
+
+test('rejects palette PNGs instead of writing an invalid file', () => {
+  const p = png(2, 2, [0, 0, 0]);
+  p[8 + 8 + 9] = 3; // IHDR color type → palette (CRC is not checked by the assembler)
+  assert.throws(() => assembleApng([p], [100]), /Palette/);
+});

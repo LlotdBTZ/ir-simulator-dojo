@@ -62,7 +62,7 @@ export function createTimeline({ events, onFire, getLog }) {
     advance(seconds) {
       const end = t + Math.max(0, seconds);
       let n = 0;
-      while (queue.length && queue[0]._due <= end) {
+      while (queue.length && queue[0]._due <= end + 1e-9) {
         t = Math.max(t, queue[0]._due);
         n += fireDue();
       }

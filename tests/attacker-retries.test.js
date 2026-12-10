@@ -117,3 +117,29 @@ describe('grading: each successful attacker sign-in costs points', () => {
     assert.throws(() => validateScenario(bad), (e) => e instanceof ScenarioError && e.problems.some((p) => p.includes('no-such-event')));
   });
 });
+
+describe('retries react to the current state, not to anything that ever happened', () => {
+  test('scenario 1: enabling then disabling the account again keeps the attacker out (50057, no deduction)', () => {
+    const MO = i1.U.mo;
+    const e = play(s1, [{ advance: 1 }, ['user.setAccountEnabled', { userId: MO, enabled: true }], ['user.setAccountEnabled', { userId: MO, enabled: false }], { advance: 360 }]);
+    assert.equal(liveCode(e, 0), 50057);
+    assert.equal(gradeRun(e).deductions.filter((d) => d.id.startsWith('attacker-access:')).length, 0);
+  });
+  test('scenario 2: disabling the app and then enabling it again lets it back in', () => {
+    const sp = i2.SP.bad;
+    const e = play(s2, [{ advance: 1 }, ['servicePrincipal.setAccountEnabled', { servicePrincipalId: sp, enabled: false }], ['servicePrincipal.setAccountEnabled', { servicePrincipalId: sp, enabled: true }], { advance: 360 }]);
+    assert.equal(liveCode(e, 0), 0);
+  });
+  test('scenario 2: disabling the user, or resetting their password, also stops the app acting as them', () => {
+    assert.equal(liveCode(play(s2, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i2.U.gm, enabled: false }], { advance: 360 }]), 0), 50057);
+    assert.equal(liveCode(play(s2, [{ advance: 1 }, ['user.resetPassword', { userId: i2.U.gm, forceChangePasswordNextSignIn: true }], { advance: 360 }]), 0), 50173);
+  });
+  test('scenario 3: disabling Rina or resetting her password stops the token replay', () => {
+    assert.equal(liveCode(play(s3, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i3.U.rt, enabled: false }], { advance: 360 }]), 0), 50057);
+    assert.equal(liveCode(play(s3, [{ advance: 1 }, ['user.resetPassword', { userId: i3.U.rt, forceChangePasswordNextSignIn: true }], { advance: 360 }]), 0), 50173);
+  });
+  test('scenario 4: disabling and re-enabling the backdoor lets it back in', () => {
+    const e = play(s4, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i4.U.bd, enabled: false }], ['user.setAccountEnabled', { userId: i4.U.bd, enabled: true }], { advance: 360 }]);
+    assert.equal(liveCode(e, 0), 0);
+  });
+});

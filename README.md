@@ -121,15 +121,16 @@ flowchart LR
 ```
 index.html            app shell
 src/engine/           loader, state, actions, timeline, action log, matchers, events, persist
-src/apps/             identity/, tickets/, chat/, codereview/
+src/apps/             identity/, tickets/, chat/, codereview/, findings.js
 src/grader/           rules.js, findings.js, grader.js
 src/results/          results screen
-src/ui/               DOM helper, shared components, formatting
-scenarios/            index.js (registry) + one module per scenario
-tests/                node:test suites for the engine and grader
-docs/                 SCENARIO_AUTHORING.md, screenshots
+src/ui/               DOM helper, shared components, formatting, keyboard shortcuts
+scenarios/            index.js (registry) + one module per scenario, lib/ (shared helpers)
+tests/                node:test suites: engine, grader per scenario, attacker retries, saved progress, shortcuts
+docs/                 SCENARIO_AUTHORING.md, screenshots/, demo.png
 tools/serve.mjs       zero-dependency local server
 tools/e2e/            headless-browser playtests, one module per scenario (DevTools protocol, no dependencies)
+tools/demo/           README demo recorder, screenshot capture, APNG assembler
 ```
 
 ## Add a scenario

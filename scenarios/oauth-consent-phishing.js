@@ -445,7 +445,7 @@ const FAIL = {
 /** A copy of a sign-in record turned into a failure (no authentication steps unless `extra` gives them). */
 const failed = (record, status, extra = {}) => ({ ...record, status, conditionalAccessStatus: 'notApplied', authenticationDetails: [], ...extra });
 
-const appOff = { anyOf: [{ type: 'servicePrincipal.setAccountEnabled', target: SP.bad, payload: { enabled: false } }, { type: 'servicePrincipal.delete', target: SP.bad }] };
+const appOff = { anyOf: [{ type: 'servicePrincipal.setAccountEnabled', target: SP.bad, payload: { enabled: false }, latest: true }, { type: 'servicePrincipal.delete', target: SP.bad }] };
 function appAttempt(key, uid, grant) {
   const when = '2026-05-19T19:00:00Z'; // replaced by the sim time when the event fires
   const used = signIn(key, { userId: uid, when, app: APP.bad, ip: IP.attacker, loc: LOC.amsterdam, device: noDevice, clientAppUsed: 'Mobile Apps and Desktop clients', isInteractive: false, auth: refreshAuth(when) });
@@ -454,7 +454,9 @@ function appAttempt(key, uid, grant) {
     variants: [
       { if: appOff, signIn: failed(used, FAIL.appDisabled) },
       { if: { anyOf: [{ type: 'oauth2Grant.delete', target: grant }, { type: 'servicePrincipal.delete', target: SP.bad }] }, signIn: failed(used, FAIL.noConsent) },
-      { if: { type: 'user.revokeSessions', target: uid }, signIn: failed(used, FAIL.revoked) },
+      { if: { type: 'user.setAccountEnabled', target: uid, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.disabled) },
+      // Revoking sessions or an admin password reset invalidates the refresh tokens the app holds
+      { if: { type: ['user.revokeSessions', 'user.resetPassword'], target: uid }, signIn: failed(used, FAIL.revoked) },
     ],
   };
 }

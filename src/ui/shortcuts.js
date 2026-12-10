@@ -12,18 +12,21 @@ export const SHORTCUTS = [
   { keys: ['Esc'], label: 'Close a dialog' },
 ];
 
-const TYPING = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+// Elements where a key types text or picks a value. Checkboxes, radios and buttons don't, so shortcuts
+// keep working after you click one of those.
+const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+const isTyping = (t) => t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !NON_TEXT_INPUTS.has(String(t.type ?? 'text').toLowerCase())));
 
 /**
  * Map a keydown to a command, or null if the key should be left alone.
- * @param {{key:string, ctrlKey?:boolean, metaKey?:boolean, altKey?:boolean, target?:{tagName?:string, isContentEditable?:boolean}}} e
+ * @param {{key:string, ctrlKey?:boolean, metaKey?:boolean, altKey?:boolean, repeat?:boolean, isComposing?:boolean, target?:{tagName?:string, type?:string, isContentEditable?:boolean}}} e
  * @param {{dialogOpen?:boolean, appIds?:string[]}} env
  * @returns {null | {cmd:'app', id:string} | {cmd:'pause'|'skip'|'faster'|'slower'|'briefing'|'help'}}
  */
 export function commandFor(e, { dialogOpen = false, appIds = [] } = {}) {
   if (e.ctrlKey || e.metaKey || e.altKey) return null; // leave browser and OS shortcuts alone
-  const t = e.target;
-  if (t && (TYPING.has(t.tagName) || t.isContentEditable)) return null; // typing in a field
+  if (e.repeat || e.isComposing) return null; // a held key or an input method composing text
+  if (isTyping(e.target)) return null; // typing in a field
   if (dialogOpen) return null; // a dialog owns the keyboard (Esc closes it)
   const k = e.key;
   if (/^[1-9]$/.test(k)) {

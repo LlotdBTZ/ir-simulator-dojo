@@ -301,3 +301,17 @@ test('flags on evidence that only appeared during play are listed but not scored
   assert.equal(r.findings.penalty, 0);
   assert.ok(!r.misses.some((m) => m.kind === 'false-positive'));
 });
+
+test('matchers: `latest` judges only the most recent entry with the same type and target', async () => {
+  const { firstMatch } = await import('../src/engine/match.js');
+  const log = [
+    { seq: 1, type: 'user.setAccountEnabled', target: 'u1', payload: { enabled: true } },
+    { seq: 2, type: 'user.setAccountEnabled', target: 'u2', payload: { enabled: true } },
+    { seq: 3, type: 'user.setAccountEnabled', target: 'u1', payload: { enabled: false } },
+  ];
+  const enabledNow = (id) => ({ type: 'user.setAccountEnabled', target: id, payload: { enabled: true }, latest: true });
+  assert.equal(firstMatch(log, enabledNow('u1')), null);
+  assert.equal(firstMatch(log, enabledNow('u2'))?.seq, 2);
+  assert.equal(firstMatch(log, { ...enabledNow('u1'), latest: undefined })?.seq, 1, 'without latest, history counts');
+  assert.equal(firstMatch(log, enabledNow('u3')), null);
+});

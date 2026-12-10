@@ -13,7 +13,7 @@ import chat from './apps/chat/index.js';
 import codereview from './apps/codereview/index.js';
 import findings from './apps/findings.js';
 import { SHORTCUTS, commandFor, stepSpeed } from './ui/shortcuts.js';
-import { snapshot, restore } from './engine/persist.js';
+import { snapshot, restore, checkSnapshot } from './engine/persist.js';
 
 const APPS = [identity, tickets, chat, codereview, findings];
 const APP_BY_ID = Object.fromEntries(APPS.map((a) => [a.id, a]));
@@ -30,10 +30,19 @@ let session = null;
 // replays them (src/engine/persist.js). Only one scenario is saved at a time.
 const SAVE_KEY = 'ir-sim-dojo:progress';
 function readSave() {
+  let snap = null;
   try {
-    const snap = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-    return snap && scenarios.some((s) => s.id === snap.scenarioId) ? snap : null;
-  } catch {
+    snap = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
+  } catch { /* unreadable: treated as damaged below */ }
+  if (snap === null) return null;
+  const scenario = scenarios.find((s) => s.id === snap?.scenarioId);
+  try {
+    if (!scenario) throw new Error('Saved progress is for an unknown scenario.');
+    checkSnapshot(snap, scenario);
+    return snap;
+  } catch (e) {
+    console.warn('Discarding saved progress:', e.message);
+    clearSave(); // damaged, from an older version, or for a scenario that no longer exists
     return null;
   }
 }
@@ -59,8 +68,15 @@ async function resumeSaved() {
   const snap = readSave();
   const meta = snap && scenarios.find((s) => s.id === snap.scenarioId);
   if (!meta) return;
+  let module;
   try {
-    const module = await meta.load();
+    module = await meta.load();
+  } catch (e) {
+    console.error(e);
+    toast({ title: 'Could not load the scenario', body: 'Check your connection and try again. Your saved progress is kept.' });
+    return;
+  }
+  try {
     const engine = restore(module, snap); // replays the ticket close too, if the run was finished
     beginSession(meta, module, { engine, drafts: snap.drafts ?? {}, resumeSpeed: snap.speed });
     if (!engine.finished) toast({ title: 'Progress restored', body: 'The clock is paused where you left off. Press p or pick a speed to continue.', timeout: 6000 });
@@ -77,10 +93,12 @@ async function resumeSaved() {
 async function startScenario(id) {
   const meta = scenarios.find((s) => s.id === id);
   if (!meta) return;
+  const live = session && !session.engine.finished ? session.meta : null;
   const saved = !session && readSave();
-  if (saved && !saved.finished && !(await confirmDialog({
-    title: 'Discard saved progress?',
-    message: `You have a scenario in progress: ${scenarios.find((s) => s.id === saved.scenarioId).title}. Starting a new one discards it.`,
+  const inProgress = live ?? (saved && !saved.finished ? scenarios.find((s) => s.id === saved.scenarioId) : null);
+  if (inProgress && !(await confirmDialog({
+    title: 'Discard your progress?',
+    message: `You have a scenario in progress: ${inProgress.title}. Starting a new one discards it.`,
     confirmLabel: 'Discard and continue',
     danger: true,
   }))) return;
@@ -167,18 +185,23 @@ function onEngineEvent({ event, app, title, preview, route, quiet }) {
 }
 
 async function onFinished() {
+  const s = session;
   clearTimeout(saveTimer);
-  session.grading = true;
+  saveNow({ finished: true }); // right away, so a reload during grading still has the close
+  s.grading = true;
   renderChrome();
+  let result;
   try {
     const { gradeRun } = await import('./grader/grader.js');
-    session.result = await gradeRun(session.engine);
+    result = await gradeRun(s.engine);
   } catch (e) {
     console.error(e);
-    session.result = { error: String(e.message ?? e) };
+    result = { error: String(e.message ?? e) };
   }
-  session.grading = false;
-  saveNow({ finished: true }); // keeps the results across a reload until you exit or start another run
+  if (session !== s) return; // exited or started another run while grading
+  s.result = result;
+  s.grading = false;
+  saveNow({ finished: true }); // now with the verdict; kept until you exit or start another run
   document.getElementById('toasts')?.replaceChildren();
   go('#/results');
   renderControls();
@@ -280,7 +303,8 @@ function renderControls() {
   if (existing && controls.dataset.speed === String(engine.clock.speed) && controls.dataset.pending === String(engine.clock.pending())) {
     // fast path: update text only (keeps button focus stable while the clock ticks)
     existing.textContent = fmtClock(iso, tz);
-    controls.querySelector('.sim-next').textContent = next === null ? 'No more scheduled events' : `Next event in ${fmtDuration(next)}`;
+    const nextEl = controls.querySelector('.sim-next');
+    if (nextEl) nextEl.textContent = next === null ? 'No more scheduled events' : `Next event in ${fmtDuration(next)}`;
     return;
   }
   controls.dataset.speed = String(engine.clock.speed);
@@ -295,7 +319,7 @@ function renderControls() {
         h('button', {
           type: 'button', 'aria-pressed': String(engine.clock.speed === s), title: s === 0 ? 'Pause (p)' : `${s}× speed (+ / −)`,
           dataset: { test: `speed-${s}` },
-          onclick: () => { engine.clock.setSpeed(s); renderControls(); },
+          onclick: () => { setSpeed(s); renderControls(); },
         }, s === 0 ? '❚❚' : `${s}×`))),
     h('button', {
       class: 'btn btn-sm', type: 'button', disabled: next === null, dataset: { test: 'skip' },
@@ -369,6 +393,14 @@ function showShortcuts() {
   });
 }
 
+/** Set the clock speed, remembering the last running speed so "p" (and a restore) resume at it. */
+function setSpeed(speed) {
+  const { engine } = session;
+  if (speed === 0 && engine.clock.speed > 0) session.resumeSpeed = engine.clock.speed;
+  if (speed > 0) session.resumeSpeed = speed;
+  engine.clock.setSpeed(speed);
+}
+
 /** Keyboard shortcuts (see src/ui/shortcuts.js). Clock commands only apply while the scenario runs. */
 function onShortcut(e) {
   if (!session || shortcutsOff) return;
@@ -382,13 +414,12 @@ function onShortcut(e) {
     case 'briefing': if (running) showBriefing(); else return; break;
     case 'pause':
       if (!running) return;
-      if (engine.clock.speed === 0) engine.clock.setSpeed(session.resumeSpeed ?? 1);
-      else { session.resumeSpeed = engine.clock.speed; engine.clock.setSpeed(0); }
+      setSpeed(engine.clock.speed === 0 ? session.resumeSpeed ?? 1 : 0);
       break;
     case 'skip': if (running) engine.clock.skipToNext(); else return; break;
     case 'faster': case 'slower':
       if (!running) return;
-      engine.clock.setSpeed(stepSpeed(SPEEDS, engine.clock.speed, c.cmd === 'faster' ? 1 : -1));
+      setSpeed(stepSpeed(SPEEDS, engine.clock.speed, c.cmd === 'faster' ? 1 : -1));
       break;
     default: return;
   }

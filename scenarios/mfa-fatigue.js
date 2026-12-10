@@ -594,7 +594,7 @@ const failed = (record, status, extra = {}) => ({ ...record, status, conditional
 
 const revokedMo = { type: 'user.revokeSessions', target: U.mo };
 const resetMo = { type: 'user.resetPassword', target: U.mo };
-const enabledMo = { type: 'user.setAccountEnabled', target: U.mo, payload: { enabled: true } };
+const enabledMo = { type: 'user.setAccountEnabled', target: U.mo, payload: { enabled: true }, latest: true }; // enabled now
 const rogueGone = { type: 'authMethod.delete', target: M.rogue };
 function sgAttempt(key) {
   const when = '2026-04-14T12:00:00Z'; // replaced by the sim time when the event fires

@@ -3,7 +3,8 @@
 // times, which rebuilds the world, the chat and ticket history, and every triggered event.
 import { createEngine } from './engine.js';
 
-export const SAVE_VERSION = 1;
+// 2: events fire at their own due time during a clock jump (timeline.advance), which changes replays.
+export const SAVE_VERSION = 2;
 
 /** A JSON-serializable snapshot of a running scenario. `extra` carries UI state (drafts, speed). */
 export function snapshot(engine, extra = {}) {

@@ -360,7 +360,7 @@ function backdoorAttempt(key, app) {
   return {
     signIn: used,
     variants: [
-      { if: { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false } }, signIn: failed(used, FAIL.disabled) },
+      { if: { type: 'user.setAccountEnabled', target: U.bd, payload: { enabled: false }, latest: true }, signIn: failed(used, FAIL.disabled) },
       { if: { type: 'group.removeMember', target: G.excl, payload: { userId: U.bd } }, signIn: failed(used, FAIL.mfaRequired, { authenticationRequirement: 'multiFactorAuthentication', authenticationDetails: used.authenticationDetails }) },
     ],
   };

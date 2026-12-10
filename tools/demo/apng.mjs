@@ -51,6 +51,8 @@ export function assembleApng(frames, delaysMs, { loops = 0 } = {}) {
     return { ihdr, data: Buffer.concat(idat) };
   });
   const { ihdr } = parsed[0];
+  // Palette images need their PLTE/tRNS chunks per frame; screenshots are RGB(A), so keep this simple.
+  if (ihdr[9] === 3) throw new Error('Palette (color type 3) PNGs are not supported; use RGB or RGBA frames');
   parsed.forEach((f, i) => { if (!f.ihdr.equals(ihdr)) throw new Error(`Frame ${i} differs in size or format from frame 0`); });
   const width = ihdr.readUInt32BE(0);
   const height = ihdr.readUInt32BE(4);
