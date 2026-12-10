@@ -399,3 +399,13 @@ test('loader: effect events need known action types; new evidence kinds are flag
   ]);
   assert.equal(engine.select.flags().length, 3);
 });
+
+test('Temporary Access Pass: detail shows lifetime and use; validity follows startDateTime and lifetimeInMinutes', async () => {
+  const { methodDetail, tapValidity } = await import('../src/ui/format.js');
+  const tap = { '@odata.type': '#microsoft.graph.temporaryAccessPassAuthenticationMethod', startDateTime: '2026-11-09T13:12:30Z', lifetimeInMinutes: 480, isUsableOnce: false };
+  assert.equal(methodDetail(tap), '8 h, multi-use');
+  assert.equal(methodDetail({ ...tap, lifetimeInMinutes: 45, isUsableOnce: true }), '45 min, one-time');
+  assert.deepEqual(tapValidity(tap, '2026-11-09T14:30:00Z'), { state: 'active', until: '2026-11-09T21:12:30.000Z' });
+  assert.equal(tapValidity(tap, '2026-11-09T21:12:30Z').state, 'expired');
+  assert.equal(tapValidity(tap, '2026-11-09T13:00:00Z').state, 'notYetValid');
+});

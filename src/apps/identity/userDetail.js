@@ -1,6 +1,6 @@
 import { h, mount, icon } from '../../ui/dom.js';
 import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button, flagButton } from '../../ui/components.js';
-import { fmtDateTime, methodLabel, methodDetail, methodType } from '../../ui/format.js';
+import { fmtDateTime, fmtTime, methodLabel, methodDetail, methodType, tapValidity } from '../../ui/format.js';
 import { signInTable, signInDetail, riskBadge } from './signIns.js';
 import { deviceTable } from './devices.js';
 import { userRoles } from './roles.js';
@@ -79,6 +79,13 @@ export function renderUserDetail(el, ctx, rest) {
           { label: 'Method', render: (m) => methodLabel(m) },
           { label: 'Detail', render: (m) => methodDetail(m) || '—' },
           { label: 'App version', render: (m) => m.phoneAppVersion ?? '—' },
+          {
+            label: 'Status', render: (m) => {
+              if (methodType(m) !== 'temporaryAccessPassAuthenticationMethod') return '—';
+              const v = tapValidity(m, ctx.now());
+              return v.state === 'active' ? badge(`Active until ${fmtTime(v.until, ctx.tz)}`, 'warn') : v.state === 'expired' ? badge('Expired', '') : badge('Not yet valid', '');
+            },
+          },
           { label: 'Added', class: 'nowrap', render: (m) => (m.createdDateTime ? fmtDateTime(m.createdDateTime, ctx.tz) : '—') },
           { label: '', render: (m) => flagButton(ctx, 'authMethod', m.id, `Authentication method: ${methodLabel(m)} ${methodDetail(m) ? `"${methodDetail(m)}" ` : ''}(${u.displayName})`) },
           {

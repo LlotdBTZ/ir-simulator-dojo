@@ -41,7 +41,20 @@ const METHOD_LABELS = {
 };
 export const methodType = (m) => (m['@odata.type'] ?? '').replace('#microsoft.graph.', '');
 export const methodLabel = (m) => METHOD_LABELS[methodType(m)] ?? methodType(m);
-export const methodDetail = (m) => m.displayName ?? m.phoneNumber ?? m.emailAddress ?? m.model ?? '';
+const tapLifetime = (min) => (min >= 60 && min % 60 === 0 ? `${min / 60} h` : `${min} min`);
+export const methodDetail = (m) => (methodType(m) === 'temporaryAccessPassAuthenticationMethod'
+  ? `${tapLifetime(m.lifetimeInMinutes)}, ${m.isUsableOnce ? 'one-time' : 'multi-use'}`
+  : m.displayName ?? m.phoneNumber ?? m.emailAddress ?? m.model ?? '');
+/**
+ * Whether a Temporary Access Pass can be used at `nowIso`, from startDateTime and lifetimeInMinutes
+ * (Graph temporaryAccessPassAuthenticationMethod): { state: 'active' | 'expired' | 'notYetValid', until }.
+ */
+export function tapValidity(m, nowIso) {
+  const start = Date.parse(m.startDateTime ?? m.createdDateTime);
+  const until = new Date(start + (m.lifetimeInMinutes ?? 60) * 60e3).toISOString();
+  const now = Date.parse(nowIso);
+  return { state: now < start ? 'notYetValid' : now >= Date.parse(until) ? 'expired' : 'active', until };
+}
 
 export const signInStatus = (s) => (s.status?.errorCode === 0 ? 'Success' : 'Failure');
 
