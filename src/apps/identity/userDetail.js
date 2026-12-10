@@ -1,6 +1,6 @@
 import { h, mount, icon } from '../../ui/dom.js';
 import { table, badge, kv, tabs, pageHead, avatar, modal, confirmDialog, button, flagButton } from '../../ui/components.js';
-import { fmtDateTime, fmtTime, methodLabel, methodDetail, methodType, tapValidity } from '../../ui/format.js';
+import { fmtDateTime, fmtDate, daysBetween, fmtTime, methodLabel, methodDetail, methodType, tapValidity } from '../../ui/format.js';
 import { signInTable, signInDetail, riskBadge } from './signIns.js';
 import { deviceTable } from './devices.js';
 import { userRoles } from './roles.js';
@@ -131,6 +131,7 @@ export function renderUserDetail(el, ctx, rest) {
       sel ? signInDetail(ctx, sel, `${base}/signins`) : null);
   } else {
     const manager = u.manager ? ctx.select.user(u.manager) : null;
+    const activity = ctx.select.signInActivity(u.id);
     body = h('div', { class: 'card card-pad' },
       kv([
         ['User principal name', u.userPrincipalName],
@@ -142,6 +143,15 @@ export function renderUserDetail(el, ctx, rest) {
         ['Manager', manager ? h('a', { href: `#/identity/users/${manager.id}` }, manager.displayName) : '—'],
         ['Mobile phone', u.mobilePhone],
         ['Account enabled', u.accountEnabled ? badge('Yes', 'ok') : badge('No', 'bad')],
+        u.employeeType ? ['Employee type', u.employeeType] : null,
+        u.employeeHireDate ? ['Hire date', fmtDate(u.employeeHireDate, ctx.tz)] : null,
+        u.employeeLeaveDateTime ? ['Leave date', h('span', { class: 'row', style: { gap: '6px' } }, fmtDate(u.employeeLeaveDateTime, ctx.tz), (() => {
+          const d = daysBetween(u.employeeLeaveDateTime, ctx.now());
+          return d >= 0 ? badge(`left ${d} days ago`, u.accountEnabled ? 'bad' : '') : badge(`leaving in ${-d} days`, 'info');
+        })())] : null,
+        ['Last successful sign-in', fmtDateTime(activity.lastSuccessfulSignInDateTime, ctx.tz)],
+        ['Last interactive sign-in', fmtDateTime(activity.lastSignInDateTime, ctx.tz)],
+        ['Last non-interactive sign-in', fmtDateTime(activity.lastNonInteractiveSignInDateTime, ctx.tz)],
         ['Created', fmtDateTime(u.createdDateTime, ctx.tz)],
         ['Last password change', fmtDateTime(u.lastPasswordChangeDateTime, ctx.tz)],
         ['Force password change at next sign-in', u.passwordProfile ? (u.passwordProfile.forceChangePasswordNextSignIn ? 'Yes' : 'No') : '—'],

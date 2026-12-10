@@ -13,6 +13,9 @@ export const fmtShort = (iso, tz) =>
   iso ? fmt(tz, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(new Date(iso)) : '—';
 export const fmtTime = (iso, tz) => (iso ? fmt(tz, { hour: 'numeric', minute: '2-digit' }).format(new Date(iso)) : '—');
 export const fmtClock = (iso, tz) => fmt(tz, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+export const fmtDate = (iso, tz) => (iso ? fmt(tz, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso)) : '—');
+/** Whole days from `iso` to `nowIso` (negative if `iso` is in the future). */
+export const daysBetween = (iso, nowIso) => Math.floor((Date.parse(nowIso) - Date.parse(iso)) / 86400e3);
 export const fmtDay = (iso, tz) => fmt(tz, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 export const tzAbbr = (iso, tz) => fmt(tz, { timeZoneName: 'short' }).formatToParts(new Date(iso)).find((p) => p.type === 'timeZoneName')?.value ?? tz;
 

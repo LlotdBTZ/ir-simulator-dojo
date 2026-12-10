@@ -409,3 +409,18 @@ test('Temporary Access Pass: detail shows lifetime and use; validity follows sta
   assert.equal(tapValidity(tap, '2026-11-09T21:12:30Z').state, 'expired');
   assert.equal(tapValidity(tap, '2026-11-09T13:00:00Z').state, 'notYetValid');
 });
+
+test('signInActivity: last interactive, non-interactive and successful sign-ins follow the log and seeded history', () => {
+  const scn = miniScenario();
+  scn.seed.users[0].signInActivity = { lastSuccessfulSignInDateTime: '2025-12-01T10:00:00Z' };
+  scn.seed.signIns.push(
+    { id: 'a', createdDateTime: '2025-11-20T09:00:00Z', userId: 'u1', isInteractive: true, status: { errorCode: 0 } },
+    { id: 'b', createdDateTime: '2026-01-02T07:00:00Z', userId: 'u1', isInteractive: true, status: { errorCode: 50126 } },
+    { id: 'c', createdDateTime: '2025-12-15T07:00:00Z', userId: 'u1', isInteractive: false, status: { errorCode: 0 } },
+  );
+  const a = play(scn).select.signInActivity('u1');
+  assert.equal(a.lastSignInDateTime, '2026-01-02T07:00:00Z', 'failures count as interactive sign-ins');
+  assert.equal(a.lastNonInteractiveSignInDateTime, '2025-12-15T07:00:00Z');
+  assert.equal(a.lastSuccessfulSignInDateTime, '2025-12-15T07:00:00Z', 'newer than the seeded value, and failures don\'t count');
+  assert.deepEqual(play(scn).select.signInActivity('nobody'), { lastSignInDateTime: null, lastNonInteractiveSignInDateTime: null, lastSuccessfulSignInDateTime: null });
+});

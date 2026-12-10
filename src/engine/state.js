@@ -90,6 +90,22 @@ export function createSelectors(world) {
     signIns: () => copy(world.signIns),
     signIn: (id) => copy(world.signIns.find((s) => s.id === id)),
     signInsForUser: (userId) => copy(world.signIns.filter((s) => s.userId === userId)),
+    /**
+     * Graph user.signInActivity: last interactive, non-interactive and successful sign-in. Computed from
+     * the sign-in log (so it follows live activity) and combined with an optional seeded
+     * user.signInActivity for history older than the seeded logs.
+     */
+    signInActivity(userId) {
+      const seeded = findUser(userId)?.signInActivity ?? {};
+      const mine = world.signIns.filter((s) => s.userId === userId);
+      const latest = (rows, seed) => [...rows.map((s) => s.createdDateTime), seed].filter(Boolean)
+        .reduce((m, iso) => (!m || Date.parse(iso) > Date.parse(m) ? iso : m), null);
+      return {
+        lastSignInDateTime: latest(mine.filter((s) => s.isInteractive !== false), seeded.lastSignInDateTime),
+        lastNonInteractiveSignInDateTime: latest(mine.filter((s) => s.isInteractive === false), seeded.lastNonInteractiveSignInDateTime),
+        lastSuccessfulSignInDateTime: latest(mine.filter((s) => s.status?.errorCode === 0), seeded.lastSuccessfulSignInDateTime),
+      };
+    },
 
     audits: () => copy(world.directoryAudits),
     audit: (id) => copy(world.directoryAudits.find((a) => a.id === id)),
