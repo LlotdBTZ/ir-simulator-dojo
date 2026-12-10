@@ -99,6 +99,10 @@ seed: {
   //     lifetimeInMinutes /* 10–43200 */, isUsableOnce, isUsable: true, methodUsabilityReason: 'EnabledByPolicy' }
   // The console shows its lifetime and use, and whether it is active (until when) at the sim time. Delete it with authMethod.delete.
 
+  // Users may carry lifecycle fields: employeeType, employeeHireDate, employeeLeaveDateTime (past = left, future = leaving),
+  // and a seeded signInActivity: { lastSignInDateTime, lastSuccessfulSignInDateTime, ... } for history older than the
+  // seeded sign-ins. The console computes signInActivity from the log and keeps the later of the two.
+
   // microsoft.graph.directoryAudit
   directoryAudits: [{
     id, activityDateTime, activityDisplayName: 'User registered security info', category, loggedByService,

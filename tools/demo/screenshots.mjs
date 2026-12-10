@@ -19,6 +19,7 @@ import passwordSpray from '../e2e/scenarios/password-spray.mjs';
 import appCredentialBackdoor from '../e2e/scenarios/app-credential-backdoor.mjs';
 import helpdeskSocialEngineering from '../e2e/scenarios/helpdesk-social-engineering.mjs';
 import deviceCodePhishing from '../e2e/scenarios/device-code-phishing.mjs';
+import leaverAccountAbuse from '../e2e/scenarios/leaver-account-abuse.mjs';
 
 const { values: opts } = parseArgs({ options: { url: { type: 'string' }, out: { type: 'string', default: 'docs/screenshots' } } });
 
@@ -58,6 +59,7 @@ const PLAN = [
   { scenario: appCredentialBackdoor, run: 'perfect', labels: { 'app-credentials': 'app-credentials', 'app-signin': 'app-signin' } },
   { scenario: helpdeskSocialEngineering, run: 'perfect', labels: { 'helpdesk-ticket': 'helpdesk-ticket', 'elena-methods': 'tap-methods' } },
   { scenario: deviceCodePhishing, run: 'perfect', labels: { 'devicecode-signins': 'devicecode-signins', ca005: 'ca005' } },
+  { scenario: leaverAccountAbuse, run: 'perfect', labels: { 'leavers-view': 'leavers-view', 'daniel-overview': 'leaver-overview' } },
 ];
 
 mkdirSync(opts.out, { recursive: true });
