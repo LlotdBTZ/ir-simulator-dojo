@@ -35,7 +35,7 @@
    - Sign-in logs: filter by user, status, IP, location or app, and open a row for the basic info, location, device, authentication details and Conditional Access results.
    - Audit logs, users and their authentication methods, groups, and Conditional Access policies.
 4. **Respond.** Contain the threat: disable or enable the account, reset the password, revoke sessions, delete authentication methods, and manage group membership or CA exclusions. Handle the pull request (comment, approve, request changes, merge or close) and keep stakeholders updated in chat.
-5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar.
+5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar. Keyboard: <kbd>1</kbd>–<kbd>5</kbd> switch tools, <kbd>p</kbd> pauses, <kbd>n</kbd> skips, <kbd>+</kbd>/<kbd>-</kbd> change speed, <kbd>?</kbd> lists all shortcuts.
 6. **Flag the planted errors.** The briefing tells you how many there are. Use **⚑ Flag** on the evidence wherever you find it (a sign-in, audit entry, authentication method, app, grant, device, risk detection, policy, PR, chat message or ticket comment), and review them on the **Findings** page, where you can add a one-line reason to each flag (not scored, but shown in your debrief next to the error it caught). Flagging something harmless is a false positive and costs points; some evidence is a deliberate decoy.
 7. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
 8. **Debrief.** See which errors you caught and missed, follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
@@ -147,7 +147,9 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
-- [ ] Recorded demo GIF, keyboard shortcuts, saved progress
+- [x] Keyboard shortcuts
+- [ ] Saved progress (resume a scenario after a reload)
+- [ ] Recorded demo GIF
 
 ## Disclaimer
 

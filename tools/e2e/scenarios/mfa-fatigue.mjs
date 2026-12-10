@@ -28,6 +28,22 @@ async function play(b, shot, { approvePr }) {
   await b.run(`await click('start-mfa-fatigue'); await click('start-scenario'); await wait(200);`);
   await b.run(`await click('ticket-row-HD-4127');`);
 
+  // Keyboard shortcuts: help dialog, switching tools, pause/resume (perfect run only)
+  const press = `const press = async (k) => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await wait(80); };`;
+  let shortcuts = null;
+  if (!approvePr) {
+    const help = await b.run(`${press} await press('?'); return !!T('shortcuts');`);
+    await shot('shortcuts');
+    shortcuts = await b.run(`${press}
+    const clock = window.__dojo.engine.clock;
+    const help = ${help};
+    await press('Escape'); const helpClosed = !T('shortcuts');
+    await press('3'); const chatHash = location.hash;
+    const before = clock.speed; await press('p'); const paused = clock.speed; await press('p'); const resumed = clock.speed;
+    await press('2'); const ticketsHash = location.hash;
+    return { help, helpClosed, chatHash, before, paused, resumed, ticketsHash };`);
+  }
+
   // Investigate: per-user sign-ins, the approved push, the Singapore sign-in, the audit entry
   const ids = await b.run(`
     const s = window.__dojo.engine.select;
@@ -95,7 +111,7 @@ async function play(b, shot, { approvePr }) {
     return {
       victimExcludedFromMfa: s.groups().find((g) => g.displayName === 'CA-Exclude-MFA').members.includes('${ids.mo}'),
       prState: s.pullRequest(214).state,
-    };`).then((extra) => ({ ...extra, retry }));
+    };`).then((extra) => ({ ...extra, retry, shortcuts }));
 }
 
 export default {
@@ -112,6 +128,10 @@ export default {
         expect(r.critical.length === 0 && r.orderViolations.length === 0, 'no critical fails or order violations');
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
         expect(!r.extra.victimExcludedFromMfa, 'victim not in the MFA exclusion group');
+        const k = r.extra.shortcuts;
+        expect(k?.help && k.helpClosed, 'pressing ? opens the shortcuts dialog and Esc closes it');
+        expect(k?.chatHash === '#/chat' && k.ticketsHash === '#/tickets', `number keys switch tools (got ${k?.chatHash}, ${k?.ticketsHash})`);
+        expect(k?.paused === 0 && k.resumed === k.before && k.before > 0, `p pauses and resumes at the same speed (${k?.before} → ${k?.paused} → ${k?.resumed})`);
         const rt = r.extra.retry;
         expect(JSON.stringify(rt?.codes) === '[50126,50126]' && rt.pane.includes('50126'), `the attacker's later sign-ins fail on the old password (50126) (got ${JSON.stringify(rt?.codes)})`);
       },

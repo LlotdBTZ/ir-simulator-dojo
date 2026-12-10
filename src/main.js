@@ -12,6 +12,7 @@ import tickets from './apps/tickets/index.js';
 import chat from './apps/chat/index.js';
 import codereview from './apps/codereview/index.js';
 import findings from './apps/findings.js';
+import { SHORTCUTS, commandFor, stepSpeed } from './ui/shortcuts.js';
 
 const APPS = [identity, tickets, chat, codereview, findings];
 const APP_BY_ID = Object.fromEntries(APPS.map((a) => [a.id, a]));
@@ -44,7 +45,7 @@ async function startScenario(id) {
         ' Flag each one with "⚑ Flag" on the evidence where you find it, and review your flags on the Findings page. Flagging something harmless costs points.'),
       h('p', { class: 'hint', style: { margin: 0 } },
         'The clock runs in simulated time. Use the speed control (pause to 10×) or "Skip to next event" in the top bar. ',
-        'Every action you take is logged with a timestamp and graded when you close the ticket.',
+        'Every action you take is logged with a timestamp and graded when you close the ticket. Press ? for keyboard shortcuts.',
         scn.answerKey.attackerAccess ? ' The attacker keeps trying while you work: each attempt that still gets in costs points.' : null)),
     actions: [
       { label: 'Cancel' },
@@ -222,13 +223,13 @@ function renderControls() {
     h('div', { class: 'speed', role: 'group', 'aria-label': 'Simulation speed' },
       SPEEDS.map((s) =>
         h('button', {
-          type: 'button', 'aria-pressed': String(engine.clock.speed === s), title: s === 0 ? 'Pause' : `${s}× speed`,
+          type: 'button', 'aria-pressed': String(engine.clock.speed === s), title: s === 0 ? 'Pause (p)' : `${s}× speed (+ / −)`,
           dataset: { test: `speed-${s}` },
           onclick: () => { engine.clock.setSpeed(s); renderControls(); },
         }, s === 0 ? '❚❚' : `${s}×`))),
     h('button', {
       class: 'btn btn-sm', type: 'button', disabled: next === null, dataset: { test: 'skip' },
-      title: 'Jump the clock to the next scripted event',
+      title: 'Jump the clock to the next scripted event (n)',
       onclick: () => engine.clock.skipToNext(),
     }, icon('skip'), 'Skip to next event'));
 }
@@ -266,6 +267,46 @@ function renderRail() {
           }
         },
       }, 'Exit scenario')));
+}
+
+function showShortcuts() {
+  modal({
+    title: 'Keyboard shortcuts',
+    test: 'shortcuts',
+    body: h('table', { class: 'table' },
+      h('tbody', null, SHORTCUTS.map((s) =>
+        h('tr', null,
+          h('td', { style: { whiteSpace: 'nowrap' } }, s.keys.map((k, i) => [i ? ' ' : null, h('kbd', null, k)])),
+          h('td', null, s.label))))),
+    actions: [{ label: 'Close', kind: 'primary' }],
+  });
+}
+
+/** Keyboard shortcuts (see src/ui/shortcuts.js). Clock commands only apply while the scenario runs. */
+function onShortcut(e) {
+  if (!session) return;
+  const c = commandFor(e, { dialogOpen: !!document.querySelector('.modal[role="dialog"]'), appIds: APPS.map((a) => a.id) });
+  if (!c) return;
+  const { engine } = session;
+  const running = !engine.finished;
+  switch (c.cmd) {
+    case 'app': go(`#/${c.id}`); break;
+    case 'help': showShortcuts(); break;
+    case 'briefing': if (running) showBriefing(); else return; break;
+    case 'pause':
+      if (!running) return;
+      if (engine.clock.speed === 0) engine.clock.setSpeed(session.resumeSpeed ?? 1);
+      else { session.resumeSpeed = engine.clock.speed; engine.clock.setSpeed(0); }
+      break;
+    case 'skip': if (running) engine.clock.skipToNext(); else return; break;
+    case 'faster': case 'slower':
+      if (!running) return;
+      engine.clock.setSpeed(stepSpeed(SPEEDS, engine.clock.speed, c.cmd === 'faster' ? 1 : -1));
+      break;
+    default: return;
+  }
+  e.preventDefault();
+  renderControls();
 }
 
 function showBriefing() {
@@ -429,6 +470,7 @@ window.addEventListener('hashchange', () => {
   renderView();
   main.focus({ preventScroll: true });
 });
+document.addEventListener('keydown', onShortcut);
 window.addEventListener('beforeunload', (e) => {
   if (session && !session.engine.finished) e.preventDefault();
 });
