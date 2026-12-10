@@ -1,5 +1,5 @@
 // Scenario 1 playtests: a perfect run, and a run that approves the bad PR (and flags a decoy).
-import { flagAllPlanted, flagDecoy, addReasons, attackerRetries } from '../flags.mjs';
+import { flagKey, flagAllPlanted, flagDecoy, addReasons, attackerRetries } from '../flags.mjs';
 
 // Analyst-style reasons entered on the Findings page, matched on each flag's label.
 const REASONS = [
@@ -114,6 +114,34 @@ async function play(b, shot, { approvePr }) {
     };`).then((extra) => ({ ...extra, retry, shortcuts }));
 }
 
+/** Take a few actions, reload the page, resume from saved progress, then close the ticket. */
+async function playResume(b, shot) {
+  await b.run(`await click('start-mfa-fatigue'); await click('start-scenario'); await wait(200);`);
+  const mo = await b.run(`return window.__dojo.engine.select.users().find((u) => u.userPrincipalName.startsWith('marisol.ortega@')).id;`);
+  await b.run(`await go('#/identity/users/${mo}/overview'); await click('revoke-sessions'); await click('confirm');`);
+  await flagKey(b, await b.run(`return window.__dojo.engine.scenario.answerKey.findings[0].targets[0];`), 'Flagged before the reload');
+  await b.run(`await click('nav-chat'); type(T('chat-input'), 'Draft that should survive a reload'); await click('skip'); await wait(200);`);
+  const state = `
+    const e = window.__dojo.engine;
+    return { t: e.clock.t, speed: e.clock.speed, actions: e.log.filter((x) => !x.type.startsWith('view.')).map((x) => x.type),
+      flags: e.select.flags().length, messages: e.select.allMessages().length, signIns: e.select.signIns().length };`;
+  const before = await b.run(state);
+
+  // Reload: the page saves on pagehide; the landing page offers to resume
+  await b.goto(await b.run(`return location.href.split('#')[0];`));
+  await shot('saved-landing');
+  const landing = await b.run(`return { resume: T('resume-saved')?.textContent ?? '', note: T('saved-note')?.textContent ?? '' };`);
+  await b.run(`await click('resume-saved'); await until(() => window.__dojo); await wait(300);`);
+  const after = await b.run(state);
+  const draft = await b.run(`await click('nav-chat'); return T('chat-input').value;`);
+
+  await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
+    type(await until(() => T('closure-notes')), 'Resumed after a reload, then closed.');
+    await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
+  const cleared = await b.run(`return localStorage.getItem('ir-sim-dojo:progress') === null;`);
+  return { before, after, landing, draft, cleared };
+}
+
 export default {
   id: 'mfa-fatigue',
   runs: [
@@ -134,6 +162,20 @@ export default {
         expect(k?.paused === 0 && k.resumed === k.before && k.before > 0, `p pauses and resumes at the same speed (${k?.before} → ${k?.paused} → ${k?.resumed})`);
         const rt = r.extra.retry;
         expect(JSON.stringify(rt?.codes) === '[50126,50126]' && rt.pane.includes('50126'), `the attacker's later sign-ins fail on the old password (50126) (got ${JSON.stringify(rt?.codes)})`);
+      },
+    },
+    {
+      name: 'resume',
+      play: (b, shot) => playResume(b, shot),
+      check(r, expect) {
+        const { before, after, landing, draft, cleared } = r.extra;
+        expect(landing.resume.includes('MFA fatigue') && /actions taken/.test(landing.note), `after a reload the landing page offers to resume (${landing.resume} / ${landing.note})`);
+        expect(JSON.stringify(after.actions) === JSON.stringify(before.actions) && after.flags === before.flags && after.messages === before.messages && after.signIns === before.signIns,
+          `the restored world matches (actions ${after.actions.length}/${before.actions.length}, flags ${after.flags}/${before.flags}, messages ${after.messages}/${before.messages})`);
+        expect(after.t >= before.t && after.t - before.t < 15 && after.speed === 0, `the clock resumes paused where it was (t ${before.t.toFixed(1)} → ${after.t.toFixed(1)}, speed ${after.speed})`);
+        expect(draft === 'Draft that should survive a reload', `unsent chat draft restored (${JSON.stringify(draft)})`);
+        expect(!r.missed.includes('revoke') && r.findingsCaught === 1, `actions from before the reload are graded (${r.findingsCaught} error caught, revoke ${r.missed.includes('revoke') ? 'missed' : 'done'})`);
+        expect(cleared, 'closing the ticket clears the saved progress');
       },
     },
     {

@@ -354,3 +354,4 @@ answerKey: {
 - [ ] Tests: a perfect run (all errors flagged) scores 100; each critical fail fails; a decoy flag costs points; at least one order violation is flagged.
 - [ ] An end-to-end module in `tools/e2e/scenarios/` with a perfect run and a critical-fail run, registered in `tools/e2e/playtest.mjs`.
 - [ ] Only fictional data and documentation-range IPs.
+- [ ] Deterministic: no `Math.random()`, `Date.now()` or `new Date()` in scenario content. Saved progress is restored by replaying the responder's actions at their sim times (`src/engine/persist.js`), so the same actions at the same times must always produce the same world.

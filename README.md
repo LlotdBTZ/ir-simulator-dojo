@@ -38,6 +38,8 @@
 5. **Control time.** The clock runs in simulated time. Use the speed control (pause, 1×, 2×, 5×, 10×) or **Skip to next event** in the top bar. Keyboard: <kbd>1</kbd>–<kbd>5</kbd> switch tools, <kbd>p</kbd> pauses, <kbd>n</kbd> skips, <kbd>+</kbd>/<kbd>-</kbd> change speed, <kbd>?</kbd> lists all shortcuts.
 6. **Flag the planted errors.** The briefing tells you how many there are. Use **⚑ Flag** on the evidence wherever you find it (a sign-in, audit entry, authentication method, app, grant, device, risk detection, policy, PR, chat message or ticket comment), and review them on the **Findings** page, where you can add a one-line reason to each flag (not scored, but shown in your debrief next to the error it caught). Flagging something harmless is a false positive and costs points; some evidence is a deliberate decoy.
 7. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
+
+Progress is saved in your browser as you play (localStorage, nothing leaves the page). If you reload or close the tab, the landing page offers to **Resume** where you left off, with the clock paused. Closing the ticket or exiting the scenario clears the save.
 8. **Debrief.** See which errors you caught and missed, follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
 
 **Scoring:** response actions (60 points: containment steps, rejecting the bad change, communicating) plus planted errors caught (40 points, minus false positives). The attacker also keeps trying during the exercise: each attempt that still gets in (because you hadn't contained them yet, or let them back in) costs 5 points, and the debrief links to the sign-in. PASS needs 70+ and no critical fail. A critical fail is a dangerous action such as approving the bad PR, and it is an automatic FAIL. Closure notes are not scored; compare them with the model answer.
@@ -110,14 +112,14 @@ flowchart LR
   R & N --> RES[Results screen]
 ```
 
-- **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target.
+- **Engine** (`src/engine`): `createEngine(scenario)` owns world state, the sim clock and the action log. Apps read through copy-returning selectors and write only through `dispatch(type, payload)`. Every action, including investigative views such as opening a sign-in, is logged with its sim timestamp and target. Because the engine is deterministic, saved progress (`persist.js`) is just that log: resuming replays it against a fresh engine.
 - **Apps** (`src/apps`): Identity console, Tickets, Chat and Code review. They are original, generic UIs and never touch state directly.
 - **Grader** (`src/grader`): pure, deterministic functions over the action log, combined into one structured result object. Rule checks score the response actions; the findings module scores the planted errors you flagged (`finding.flag` actions), with penalties for false positives and decoys. No network, no AI.
 - **Graph-shaped data.** Identity records follow Microsoft Graph resource shapes and field names (`signIn.status.errorCode`, `riskLevelDuringSignIn`, `location`, `deviceDetail`, `appliedConditionalAccessPolicies`, `authenticationDetails`, `conditionalAccessPolicy.conditions.users.excludeGroups`, `directoryAudit.targetResources[].modifiedProperties`, authentication method `@odata.type`s, `servicePrincipal.verifiedPublisher`, `oAuth2PermissionGrant.consentType`/`scope`, `authorizationPolicy` permission grant policies, `riskDetection.riskEventType`/`detectionTimingType`, `riskyUser.riskState`, `device.trustType`, and role assignments and PIM eligibilities shaped like `unifiedRoleAssignment` and `unifiedRoleEligibilitySchedule`), so what you practice carries over to real tooling.
 
 ```
 index.html            app shell
-src/engine/           loader, state, actions, timeline, action log, matchers, events
+src/engine/           loader, state, actions, timeline, action log, matchers, events, persist
 src/apps/             identity/, tickets/, chat/, codereview/
 src/grader/           rules.js, findings.js, grader.js
 src/results/          results screen
@@ -148,7 +150,7 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [x] Keyboard shortcuts
-- [ ] Saved progress (resume a scenario after a reload)
+- [x] Saved progress (resume a scenario after a reload)
 - [ ] Recorded demo GIF
 
 ## Disclaimer

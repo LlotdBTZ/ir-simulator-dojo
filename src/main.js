@@ -13,6 +13,7 @@ import chat from './apps/chat/index.js';
 import codereview from './apps/codereview/index.js';
 import findings from './apps/findings.js';
 import { SHORTCUTS, commandFor, stepSpeed } from './ui/shortcuts.js';
+import { snapshot, restore } from './engine/persist.js';
 
 const APPS = [identity, tickets, chat, codereview, findings];
 const APP_BY_ID = Object.fromEntries(APPS.map((a) => [a.id, a]));
@@ -25,10 +26,59 @@ const controls = document.getElementById('sim-controls');
 let session = null;
 
 // ------------------------------------------------------------------------------------------
+// Saved progress (localStorage). A save is the responder's actions with their sim times; resuming
+// replays them (src/engine/persist.js). Only one scenario is saved at a time.
+const SAVE_KEY = 'ir-sim-dojo:progress';
+function readSave() {
+  try {
+    const snap = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
+    return snap && scenarios.some((s) => s.id === snap.scenarioId) ? snap : null;
+  } catch {
+    return null;
+  }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* storage disabled */ }
+}
+function saveNow() {
+  if (!session || session.engine.finished) return;
+  const { engine } = session;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot(engine, { speed: engine.clock.speed || session.resumeSpeed || 1, drafts: session.drafts })));
+  } catch { /* storage full or disabled: progress just isn't saved */ }
+}
+let saveTimer = null;
+const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); };
+
+async function resumeSaved() {
+  const snap = readSave();
+  const meta = snap && scenarios.find((s) => s.id === snap.scenarioId);
+  if (!meta) return;
+  try {
+    const module = await meta.load();
+    const engine = restore(module, snap);
+    beginSession(meta, module, { engine, drafts: snap.drafts ?? {}, resumeSpeed: snap.speed });
+    toast({ title: 'Progress restored', body: 'The clock is paused where you left off. Press p or pick a speed to continue.', timeout: 6000 });
+  } catch (e) {
+    console.warn('Could not restore saved progress:', e);
+    clearSave();
+    renderView();
+    toast({ title: 'Saved progress could not be restored', body: 'The scenario has changed since it was saved. Start it again from the list.' });
+  }
+}
+
+// ------------------------------------------------------------------------------------------
 // Session lifecycle
 async function startScenario(id) {
   const meta = scenarios.find((s) => s.id === id);
   if (!meta) return;
+  const saved = !session && readSave();
+  if (saved && !(await confirmDialog({
+    title: 'Discard saved progress?',
+    message: `You have a scenario in progress: ${scenarios.find((s) => s.id === saved.scenarioId).title}. Starting a new one discards it.`,
+    confirmLabel: 'Discard and continue',
+    danger: true,
+  }))) return;
   const module = await meta.load();
   const scn = module.default;
   modal({
@@ -54,25 +104,31 @@ async function startScenario(id) {
   });
 }
 
-function beginSession(meta, module) {
+/** Start a session: a new engine, or (`restored`) one rebuilt from saved progress, starting paused. */
+function beginSession(meta, module, restored = null) {
   session?.engine.destroy();
-  const engine = createEngine(module);
+  const engine = restored?.engine ?? createEngine(module);
   session = {
     meta, module, engine,
     unread: { identity: 0, tickets: 0, chat: 0, review: 0 },
     chatUnread: {},
     ui: {},
-    drafts: {},
-    viewed: new Set(),
+    drafts: { ...(restored?.drafts ?? {}) },
+    // investigative views already logged (so they are not logged twice)
+    viewed: new Set(engine.log.filter((e) => e.type.startsWith('view.')).map((e) => `${e.type.slice(5)}:${e.payload.id}`)),
     result: null,
     grading: false,
+    resumeSpeed: restored?.resumeSpeed ?? 1,
   };
   engine.on('event', onEngineEvent);
   engine.on('change', () => scheduleRender());
   engine.on('tick', renderControls);
   engine.on('finished', onFinished);
-  engine.clock.advance(0); // fire t=0 events
+  engine.on('action', saveSoon);
+  if (restored) engine.clock.setSpeed(0);
+  else engine.clock.advance(0); // fire t=0 events
   engine.startClock();
+  saveNow();
   go('#/tickets');
   renderChrome();
 }
@@ -80,6 +136,7 @@ function beginSession(meta, module) {
 function endSession() {
   session?.engine.destroy();
   session = null;
+  clearSave();
   renderChrome();
 }
 
@@ -99,6 +156,8 @@ function onEngineEvent({ event, app, title, preview, route, quiet }) {
 }
 
 async function onFinished() {
+  clearTimeout(saveTimer);
+  clearSave(); // a closed ticket is graded; there is nothing to resume
   session.grading = true;
   renderChrome();
   try {
@@ -261,7 +320,7 @@ function renderRail() {
       h('button', {
         class: 'btn btn-sm btn-ghost', type: 'button',
         onclick: async () => {
-          if (session.engine.finished || (await confirmDialog({ title: 'Leave this scenario?', message: 'Your progress will be lost. The scenario is only graded when you close the ticket.', confirmLabel: 'Leave', danger: true }))) {
+          if (session.engine.finished || (await confirmDialog({ title: 'Leave this scenario?', message: 'Your progress, including the saved copy in this browser, will be lost. The scenario is only graded when you close the ticket.', confirmLabel: 'Leave', danger: true }))) {
             endSession();
             go('#/');
           }
@@ -419,6 +478,8 @@ async function renderResults() {
 // ------------------------------------------------------------------------------------------
 // Landing
 function renderLanding() {
+  const saved = !session ? readSave() : null;
+  const savedMeta = saved && scenarios.find((s) => s.id === saved.scenarioId);
   mount(main,
     h('div', { class: 'landing' },
       h('section', { class: 'hero' },
@@ -431,8 +492,23 @@ function renderLanding() {
           h('div', { class: 'row', style: { marginTop: '16px' } },
             session && !session.engine.finished
               ? h('a', { class: 'btn btn-primary btn-lg', href: '#/tickets', dataset: { test: 'landing-resume' } }, `Resume: ${session.meta.title}`)
-              : h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
-            h('a', { class: 'btn btn-lg', href: 'https://github.com/LlotdBTZ/ir-simulator-dojo#readme', target: '_blank', rel: 'noopener' }, 'How it works'))),
+              : saved
+                ? h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'resume-saved' }, onclick: () => resumeSaved() }, `Resume: ${savedMeta.title}`)
+                : h('button', { class: 'btn btn-primary btn-lg', type: 'button', dataset: { test: 'landing-start' }, onclick: () => startScenario(scenarios[0].id) }, 'Start scenario 1'),
+            h('a', { class: 'btn btn-lg', href: 'https://github.com/LlotdBTZ/ir-simulator-dojo#readme', target: '_blank', rel: 'noopener' }, 'How it works')),
+          saved
+            ? h('p', { class: 'muted small', dataset: { test: 'saved-note' } },
+              `Saved progress: ${savedMeta.title}, ${fmtDuration(saved.t)} into the scenario, ${saved.actions.filter((a) => !a.type.startsWith('view.')).length} actions taken. `,
+              h('button', {
+                class: 'btn btn-sm btn-ghost', type: 'button', dataset: { test: 'discard-saved' },
+                onclick: async () => {
+                  if (await confirmDialog({ title: 'Discard saved progress?', message: `Your progress in ${savedMeta.title} will be lost.`, confirmLabel: 'Discard', danger: true })) {
+                    clearSave();
+                    renderView();
+                  }
+                },
+              }, 'Discard'))
+            : null),
         h('div', { class: 'hero-panel', 'aria-hidden': 'true' },
           h('div', null, h('span', { class: 'k' }, '01:58 '), 'push denied · 203.0.113.47 · Bucharest'),
           h('div', null, h('span', { class: 'k' }, '02:03 '), 'push denied · 203.0.113.47'),
@@ -471,9 +547,10 @@ window.addEventListener('hashchange', () => {
   main.focus({ preventScroll: true });
 });
 document.addEventListener('keydown', onShortcut);
-window.addEventListener('beforeunload', (e) => {
-  if (session && !session.engine.finished) e.preventDefault();
-});
+// Progress is saved continuously, so leaving or reloading the page doesn't need a warning.
+setInterval(saveNow, 5000); // the clock moves even when nothing else happens
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
 renderChrome();
 
 // Expose a read-only handle for debugging and automated playtests.

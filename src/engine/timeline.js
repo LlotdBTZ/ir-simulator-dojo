@@ -54,10 +54,20 @@ export function createTimeline({ events, onFire, getLog }) {
     setSpeed(s) {
       speed = Math.max(0, Number(s) || 0);
     },
-    /** Advance sim time by `seconds`, firing anything that comes due. */
+    /**
+     * Advance sim time by `seconds`, firing anything that comes due. Each event fires with the clock
+     * at its own due time (not at the end of the jump), so a long jump stamps events exactly as
+     * real-time ticking would. Events triggered along the way are fired in order too.
+     */
     advance(seconds) {
-      t += Math.max(0, seconds);
-      return fireDue();
+      const end = t + Math.max(0, seconds);
+      let n = 0;
+      while (queue.length && queue[0]._due <= end) {
+        t = Math.max(t, queue[0]._due);
+        n += fireDue();
+      }
+      t = end;
+      return n;
     },
     /** Real-time driver: scale wall-clock seconds by the current speed. */
     tick(wallSeconds) {
