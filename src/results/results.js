@@ -54,6 +54,12 @@ const ACTION_LABELS = {
   'role.removeEligibility': () => 'Removed PIM eligibility',
   'ca.setState': (p) => `Set CA policy state: ${{ enabled: 'On', disabled: 'Off', enabledForReportingButNotEnforced: 'Report-only' }[p.state] ?? p.state}`,
   'view.channel': () => 'Opened chat channel',
+  'application.removePassword': () => 'Removed client secret',
+  'application.removeKey': () => 'Removed certificate',
+  'application.removeOwner': () => 'Removed app owner',
+  'servicePrincipal.removeAppRoleAssignment': () => 'Removed application permission',
+  'view.application': () => 'Viewed app registration',
+  'view.appCredentials': () => 'Reviewed app credentials',
 };
 
 /** Human-readable target for an action log entry, resolved against the (final) world. */
@@ -101,6 +107,22 @@ export function describeTarget(entry, engine) {
     }
     case 'view.role':
       return s.role(entry.target)?.displayName ?? entry.target;
+    case 'application.removePassword':
+    case 'application.removeKey': {
+      // the credential is gone from state, so describe it from the original seed
+      const app = engine.scenario.seed.applications?.find((a) => a.id === p.applicationId || a.appId === p.applicationId);
+      const cred = app && [...(app.passwordCredentials ?? []), ...(app.keyCredentials ?? [])].find((c) => c.keyId === p.keyId);
+      return app ? `"${cred?.displayName ?? p.keyId}" on ${app.displayName}` : entry.target;
+    }
+    case 'application.removeOwner':
+      return `${s.nameOf(p.userId)} from ${s.application(p.applicationId)?.displayName ?? p.applicationId}`;
+    case 'view.application':
+    case 'view.appCredentials':
+      return s.application(entry.target)?.displayName ?? entry.target;
+    case 'servicePrincipal.removeAppRoleAssignment': {
+      const a = engine.scenario.seed.appRoleAssignments?.find((x) => x.id === entry.target);
+      return a ? `${s.appRole(a.resourceId, a.appRoleId)?.value ?? a.appRoleId} for ${s.nameOf(a.principalId)}` : entry.target;
+    }
     case 'ca.setState':
       return s.policy(entry.target)?.displayName ?? entry.target;
     case 'device.setAccountEnabled':

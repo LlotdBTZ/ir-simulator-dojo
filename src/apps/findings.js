@@ -7,7 +7,7 @@ import { REASON_MAX } from '../engine/actions.js';
 const KIND_LABELS = {
   signIn: 'Sign-in', audit: 'Audit entry', user: 'User', authMethod: 'Authentication method', group: 'Group', caPolicy: 'CA policy',
   servicePrincipal: 'Enterprise app', grant: 'Permission grant', device: 'Device', riskDetection: 'Risk detection',
-  consentSettings: 'Consent settings', roleAssignment: 'Role assignment', roleEligibility: 'PIM eligibility', pr: 'Pull request', chat: 'Chat message', ticketComment: 'Ticket comment',
+  consentSettings: 'Consent settings', roleAssignment: 'Role assignment', roleEligibility: 'PIM eligibility', application: 'App registration', credential: 'App credential', appRoleAssignment: 'Application permission', pr: 'Pull request', chat: 'Chat message', ticketComment: 'Ticket comment',
 };
 
 /** Where a flagged item lives in the tools. */
@@ -24,6 +24,14 @@ export function routeForFlag(ctx, f) {
     case 'group': return `#/identity/groups/${f.id}`;
     case 'caPolicy': return `#/identity/ca/${f.id}`;
     case 'servicePrincipal': return `#/identity/apps/${f.id}`;
+    case 'application': return `#/identity/appreg/${f.id}`;
+    case 'credential': return `#/identity/appreg/${String(f.id).split(':')[0]}/credentials`;
+    case 'appRoleAssignment': {
+      const a = s.appRoleAssignments().find((x) => x.id === f.id);
+      const sp = a && s.servicePrincipal(a.principalId);
+      const reg = sp && s.applications().find((x) => x.appId === sp.appId);
+      return reg ? `#/identity/appreg/${reg.id}/permissions` : a ? `#/identity/apps/${a.principalId}/permissions` : '#/identity/appreg';
+    }
     case 'grant': {
       const g = s.grants().find((x) => x.id === f.id);
       return g ? `#/identity/apps/${g.clientId}/permissions` : '#/identity/apps';

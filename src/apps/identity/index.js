@@ -12,6 +12,7 @@ import { renderConsentSettings } from './consentSettings.js';
 import { renderRiskyUsers, renderDetections } from './protection.js';
 import { renderDevices } from './devices.js';
 import { renderRoles } from './roles.js';
+import { renderAppRegistrations } from './appRegistrations.js';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
@@ -20,6 +21,7 @@ const SECTIONS = [
   { id: 'roles', label: 'Roles and administrators' },
   { id: 'devices', label: 'Devices' },
   { id: 'apps', label: 'Enterprise applications' },
+  { id: 'appreg', label: 'App registrations' },
   { id: 'consent', label: 'Consent and permissions' },
   { id: 'ca', label: 'Conditional Access' },
   { id: 'risky', label: 'Risky users' },
@@ -59,6 +61,8 @@ export default {
         return renderDetections(content, ctx, rest);
       case 'apps':
         return renderEnterpriseApps(content, ctx, rest);
+      case 'appreg':
+        return renderAppRegistrations(content, ctx, rest);
       case 'consent':
         return renderConsentSettings(content, ctx);
       case 'ca':

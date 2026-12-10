@@ -5,6 +5,11 @@ import { fmtDateTime, fmtShort, fmtLocation, signInStatus, RISK_EVENT_LABELS } f
 
 const RANGES = { '24h': 86400e3, '7d': 7 * 86400e3, all: Infinity };
 
+/** Service principal sign-ins: an app authenticating with its own credential, no user involved. */
+export const isAppSignIn = (s) => (s.signInEventTypes ?? []).includes('servicePrincipal');
+const who = (s) => (isAppSignIn(s) ? s.servicePrincipalName : s.userDisplayName);
+const CREDENTIAL_TYPES = { clientSecret: 'Client secret', certificate: 'Certificate', clientAssertion: 'Client assertion', federatedIdentityCredential: 'Federated identity credential', managedIdentity: 'Managed identity', none: 'None' };
+
 export function renderSignIns(el, ctx, rest) {
   const selectedId = rest[0];
   const all = ctx.select.signIns();
@@ -14,12 +19,12 @@ export function renderSignIns(el, ctx, rest) {
 
   const rows = all.filter((s) => {
     if (now - Date.parse(s.createdDateTime) > RANGES[st.range]) return false;
-    if (st.user && !`${s.userDisplayName} ${s.userPrincipalName}`.toLowerCase().includes(st.user.toLowerCase())) return false;
+    if (st.user && !`${s.userDisplayName ?? ''} ${s.userPrincipalName ?? ''} ${s.servicePrincipalName ?? ''}`.toLowerCase().includes(st.user.toLowerCase())) return false;
     if (st.status !== 'all' && signInStatus(s).toLowerCase() !== st.status) return false;
     if (st.ip && !s.ipAddress.includes(st.ip.trim())) return false;
     if (st.location && !fmtLocation(s.location).toLowerCase().includes(st.location.toLowerCase())) return false;
     if (st.app !== 'all' && s.appDisplayName !== st.app) return false;
-    if (st.kind !== 'all' && (st.kind === 'interactive') !== (s.isInteractive !== false)) return false;
+    if (st.kind === 'serviceprincipal' ? !isAppSignIn(s) : st.kind !== 'all' && (isAppSignIn(s) || (st.kind === 'interactive') !== (s.isInteractive !== false))) return false;
     if (st.code.trim() && !String(s.status.errorCode).startsWith(st.code.trim())) return false;
     return true;
   });
@@ -39,12 +44,12 @@ export function renderSignIns(el, ctx, rest) {
     pageHead({ crumbs: [{ label: 'Identity console' }], title: 'Sign-in logs' }),
     h('div', { class: 'filters card' },
       select('range', 'Date', [['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['all', 'All']]),
-      text('user', 'User', 'Name or UPN'),
+      text('user', 'User or app', 'Name, UPN or app'),
       select('status', 'Status', [['all', 'All'], ['success', 'Success'], ['failure', 'Failure']]),
       text('ip', 'IP address', 'e.g. 203.0.113.'),
       text('location', 'Location', 'City or country'),
       select('app', 'Application', [['all', 'All'], ...apps.map((a) => [a, a])]),
-      select('kind', 'Sign-in type', [['all', 'All'], ['interactive', 'Interactive'], ['noninteractive', 'Non-interactive']]),
+      select('kind', 'Sign-in type', [['all', 'All'], ['interactive', 'Interactive user'], ['noninteractive', 'Non-interactive user'], ['serviceprincipal', 'Service principal']]),
       text('code', 'Error code', 'e.g. 50126'),
       h('div', { class: 'filters-foot' },
         h('span', { class: 'muted small' }, `${rows.length} of ${all.length} sign-ins`),
@@ -59,7 +64,7 @@ export function signInTable(ctx, rows, selectedId, hrefFor, { showUser = true } 
     columns: [
       { label: '', render: (s) => (ctx.select.isFlagged('signIn', s.id) ? h('span', { class: 'flag-dot', title: 'Flagged as a finding' }, '⚑') : '') },
       { label: 'Date', class: 'nowrap', render: (s) => fmtShort(s.createdDateTime, ctx.tz) },
-      showUser && { label: 'User', render: (s) => s.userDisplayName },
+      showUser && { label: 'User', render: (s) => (isAppSignIn(s) ? h('span', { class: 'row', style: { gap: '6px' } }, s.servicePrincipalName, badge('App', 'info')) : s.userDisplayName) },
       { label: 'Application', render: (s) => s.appDisplayName },
       { label: 'Status', render: (s) => statusBadge(s) },
       { label: 'Error code', class: 'mono num', render: (s) => (s.status.errorCode ? String(s.status.errorCode) : '—') },
@@ -98,6 +103,20 @@ function caResultBadge(result) {
 
 const yesNo = (v) => (v ? 'Yes' : 'No');
 
+/** Basic-info rows for a service principal sign-in, linking the credential it used to its app registration. */
+function appRows(ctx, s) {
+  const sp = ctx.select.servicePrincipal(s.servicePrincipalId);
+  const reg = ctx.select.applications().find((a) => a.appId === s.appId);
+  const keyLink = (id) => (reg ? h('a', { class: 'mono', href: `#/identity/appreg/${reg.id}/credentials` }, id) : h('span', { class: 'mono' }, id));
+  return [
+    ['Service principal', sp ? h('a', { href: `#/identity/apps/${sp.id}` }, s.servicePrincipalName) : s.servicePrincipalName],
+    ['Service principal ID', h('span', { class: 'mono' }, s.servicePrincipalId)],
+    ['Client credential type', CREDENTIAL_TYPES[s.clientCredentialType] ?? s.clientCredentialType ?? '—'],
+    s.servicePrincipalCredentialKeyId ? ['Credential key ID', keyLink(s.servicePrincipalCredentialKeyId)] : null,
+    s.servicePrincipalCredentialThumbprint ? ['Certificate thumbprint', h('span', { class: 'mono' }, s.servicePrincipalCredentialThumbprint)] : null,
+  ].filter(Boolean);
+}
+
 /** Detail pane for one sign-in; `closeHref` returns to the list. */
 export function signInDetail(ctx, s, closeHref) {
   const detections = ctx.select.riskDetectionsForSignIn(s.id);
@@ -126,6 +145,12 @@ export function signInDetail(ctx, s, closeHref) {
       ]);
       break;
     case 'auth':
+      if (isAppSignIn(s)) {
+        body = h('div', { class: 'stack' },
+          kv([['Client credential type', CREDENTIAL_TYPES[s.clientCredentialType] ?? s.clientCredentialType ?? '—']]),
+          h('div', { class: 'empty' }, 'App-only sign-in: the application authenticated with its own credential, so there are no user authentication steps.'));
+        break;
+      }
       body = h('div', { class: 'stack' },
         kv([['Authentication requirement', s.authenticationRequirement === 'multiFactorAuthentication' ? 'Multifactor authentication' : 'Single-factor authentication']]),
         // One card per step (instead of a wide table) so the result detail is always readable in the pane.
@@ -160,8 +185,10 @@ export function signInDetail(ctx, s, closeHref) {
         ['Date', fmtDateTime(s.createdDateTime, ctx.tz)],
         ['Request ID', h('span', { class: 'mono' }, s.id)],
         ['Correlation ID', h('span', { class: 'mono' }, s.correlationId)],
-        ['User', h('a', { href: `#/identity/users/${s.userId}` }, s.userDisplayName)],
-        ['Username', s.userPrincipalName],
+        ...(isAppSignIn(s) ? appRows(ctx, s) : [
+          ['User', h('a', { href: `#/identity/users/${s.userId}` }, s.userDisplayName)],
+          ['Username', s.userPrincipalName],
+        ]),
         ['Application', s.appDisplayName],
         ['Resource', s.resourceDisplayName],
         ['Client app', s.clientAppUsed],
@@ -184,7 +211,7 @@ export function signInDetail(ctx, s, closeHref) {
     h('div', { class: 'pane-head' },
       h('div', null, h('h3', null, 'Activity details: sign-ins'), h('span', { class: 'muted small' }, `${fmtDateTime(s.createdDateTime, ctx.tz)} · ${s.ipAddress}`)),
       h('div', { class: 'row', style: { gap: '4px', flexWrap: 'nowrap' } },
-        flagButton(ctx, 'signIn', s.id, `Sign-in: ${s.userDisplayName}, ${s.appDisplayName} from ${s.ipAddress} (${fmtShort(s.createdDateTime, ctx.tz)})`),
+        flagButton(ctx, 'signIn', s.id, `Sign-in: ${who(s)}${isAppSignIn(s) ? ' (service principal)' : ''}, ${s.appDisplayName} from ${s.ipAddress} (${fmtShort(s.createdDateTime, ctx.tz)})`),
         h('a', { class: 'btn btn-sm btn-ghost', href: closeHref, 'aria-label': 'Close details' }, icon('x')))),
     h('div', { class: 'tabs pane-tabs', role: 'tablist' },
       tabsDef.map(([id, label]) =>

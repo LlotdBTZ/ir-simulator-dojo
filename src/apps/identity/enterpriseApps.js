@@ -2,6 +2,7 @@
 import { h, mount, icon } from '../../ui/dom.js';
 import { table, badge, kv, tabs, pageHead, confirmDialog, button, flagButton } from '../../ui/components.js';
 import { signInTable, signInDetail } from './signIns.js';
+import { appPermissionsCard } from './appRegistrations.js';
 
 // Delegated scopes that expose data or allow acting as the user. Used only to flag risk in the UI.
 const HIGH_IMPACT = /^(Mail\.(Read|ReadWrite|Send)|Mail\.Read\.Shared|MailboxSettings\.ReadWrite|Files\.(Read|ReadWrite)\.All|Sites\..*\.All|Contacts\.(Read|ReadWrite)|Calendars\.ReadWrite|Directory\..*|User\.ReadWrite\.All|Notes\..*\.All)$/;
@@ -107,7 +108,8 @@ function renderApp(el, ctx, spId, tab, subId) {
   let body;
   if (tab === 'permissions') {
     ctx.view('appPermissions', sp.id);
-    body = h('div', { class: 'card' },
+    const reg = ctx.select.applications().find((a) => a.appId === sp.appId);
+    const delegated = h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', null, 'Delegated permission grants'), h('span', { class: 'muted small' }, 'Permissions this app can use on behalf of signed-in users')),
       table({
         columns: [
@@ -121,6 +123,11 @@ function renderApp(el, ctx, spId, tab, subId) {
         rows: grants,
         empty: 'No delegated permission grants.',
       }));
+    const appOnly = ctx.select.appRoleAssignmentsFor(sp.id).length || reg;
+    body = h('div', { class: 'stack' },
+      appOnly ? appPermissionsCard(ctx, sp, { removable: true }) : null,
+      delegated,
+      reg ? h('p', { class: 'muted small', style: { margin: 0 } }, 'Credentials and owners for this app: ', h('a', { href: `#/identity/appreg/${reg.id}/credentials` }, `App registration: ${reg.displayName}`)) : null);
   } else if (tab === 'users') {
     body = h('div', { class: 'card' },
       table({
