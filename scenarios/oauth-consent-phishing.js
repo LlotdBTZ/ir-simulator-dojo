@@ -719,6 +719,13 @@ export default {
       },
     ],
 
+    // Each attacker retry (signIn.add) that succeeds while the exercise is running costs points.
+    attackerAccess: {
+      events: ['app-retry-grace', 'app-retry-owen'],
+      points: 5,
+      message: "The malicious app was still reading mail during the exercise: it had not been disabled, its grants revoked or the users' sessions revoked when it tried again.",
+      evidenceLabel: 'Successful sign-in by the malicious app',
+    },
     deductions: [
       {
         id: 'disabled-legit-app', points: 5,

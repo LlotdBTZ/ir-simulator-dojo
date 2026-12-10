@@ -85,10 +85,12 @@ async function playAdminConsent(b) {
   const ids = await start(b);
   await b.run(`await go('#/identity/apps/${ids.app}/overview'); await click('grant-admin-consent'); await click('confirm');`);
   await flagDecoy(b, 'freightline-app');
+  // Never contain the app: both of its later sign-ins succeed and cost points
+  const retry = await attackerRetries(b, { count: 2 });
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4188'); await click('close-ticket');
     type(await until(() => T('closure-notes')), 'Sales confirmed the doc viewer is the partner tool, granted admin consent so users stop getting prompts.');`);
   await b.run(`await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
-  return b.run(`return { adminGrant: window.__dojo.engine.select.grantsFor('${ids.app}').some((g) => g.consentType === 'AllPrincipals') };`);
+  return b.run(`return { adminGrant: window.__dojo.engine.select.grantsFor('${ids.app}').some((g) => g.consentType === 'AllPrincipals') };`).then((extra) => ({ ...extra, retry }));
 }
 
 export default {
@@ -119,6 +121,8 @@ export default {
         expect(r.critical.includes('admin-consent'), '"admin-consent" critical listed');
         expect(r.falsePositives.includes('freightline-app'), 'flagging the real partner app counted as a decoy');
         expect(r.extra.adminGrant, 'tenant-wide grant actually created');
+        expect(JSON.stringify(r.extra.retry?.codes) === '[0,0]', `uncontained app's later sign-ins succeed (got ${JSON.stringify(r.extra.retry?.codes)})`);
+        expect(r.attackerAccess.length === 2 && (r.riskyText.match(/−5 pts/g) ?? []).length === 2, `each successful attacker sign-in costs 5 points on the results page (${r.attackerAccess.join(', ') || 'none'})`);
         expect(r.reviewMode?.banner, 'evidence link opens read-only review mode');
       },
     },

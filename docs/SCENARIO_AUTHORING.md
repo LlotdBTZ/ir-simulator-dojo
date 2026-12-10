@@ -200,6 +200,7 @@ The attacker doesn't stop when the ticket opens. A `signIn.add` event logs anoth
 - `createdDateTime` and every `authenticationStepDateTime` are set to the moment the event fires. The id defaults to `si-live-<event id>`.
 - Use real Entra error codes for failures. The bundled scenarios use 50057 (account disabled), 50126 (bad password), 50074 (MFA required), 50173 (grant revoked), 65001 (no consent), 7000112 (app disabled) and 135011 (device disabled).
 - These records are not in the scenario's evidence up front, so flagging one is neutral: it scores nothing and costs nothing.
+- To make a successful attempt cost points, list the event ids in `answerKey.attackerAccess` (below). Pick outcomes so that a complete response makes every later attempt fail, and time the first attempt so a player who investigates before containing still has a fair window (the bundled scenarios use 6 and 12 sim-minutes).
 
 A pull request declares what merging it *does* to the world through `effects`, using the same action handlers as the responder:
 
@@ -309,6 +310,9 @@ answerKey: {
   // Point penalties (points: 0 = flagged as a risky action without a penalty).
   // `unlessPrecededBy` works here too, e.g. deleting an app is only penalized if its permissions weren't reviewed first.
   deductions: [{ id: 'weakened-breakglass', points: 5, match: { … }, message }],
+  // Optional: each listed signIn.add event that fires as a *success* costs `points` (see
+  // "Background sign-ins" above). This scores the consequence, not the action: the attacker got in.
+  attackerAccess: { events: ['attacker-retry-1', 'attacker-retry-2'], points: 5, message, evidenceLabel },
 
   // Planted errors. The responder catches one by flagging ANY of its targets with "⚑ Flag".
   // Targets are "kind:id" keys; kinds: signIn, audit, user, authMethod, group, caPolicy,

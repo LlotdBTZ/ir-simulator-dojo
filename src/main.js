@@ -44,7 +44,8 @@ async function startScenario(id) {
         ' Flag each one with "⚑ Flag" on the evidence where you find it, and review your flags on the Findings page. Flagging something harmless costs points.'),
       h('p', { class: 'hint', style: { margin: 0 } },
         'The clock runs in simulated time. Use the speed control (pause to 10×) or "Skip to next event" in the top bar. ',
-        'Every action you take is logged with a timestamp and graded when you close the ticket.')),
+        'Every action you take is logged with a timestamp and graded when you close the ticket.',
+        scn.answerKey.attackerAccess ? ' The attacker keeps trying while you work: each attempt that still gets in costs points.' : null)),
     actions: [
       { label: 'Cancel' },
       { label: 'Start scenario', kind: 'primary', test: 'start-scenario', onClick: () => beginSession(meta, module) },

@@ -38,6 +38,8 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
   let finished = false;
   let closure = null;
   let timer = null;
+  // Outcomes of background sign-ins (signIn.add) as they fire, for grading attacker access.
+  const background = [];
 
   const simIso = () => new Date(startMs + Math.round(timeline.now * 1000)).toISOString();
   const nextId = (prefix) => `${prefix}-${++ids}`;
@@ -138,6 +140,7 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
         record.createdDateTime = now;
         record.authenticationDetails = (record.authenticationDetails ?? []).map((d) => ({ ...d, authenticationStepDateTime: now }));
         world.signIns.unshift(record);
+        background.push({ eventId: ev.id, signInId: record.id, t: timeline.now, at: now, success: record.status?.errorCode === 0 });
         bus.emit('event', { event: ev, app: 'identity', title: '', preview: '', route: null, quiet: true });
         bus.emit('change', { source: 'event', id: ev.id });
         return;
@@ -220,6 +223,10 @@ export function createEngine(scenarioModule, { wallClock = () => Date.now() } = 
     on: bus.on,
     get log() {
       return log.all();
+    },
+    /** Background sign-ins that have fired so far: { eventId, signInId, t, at, success }. */
+    get background() {
+      return background.map((b) => ({ ...b }));
     },
     get finished() {
       return finished;

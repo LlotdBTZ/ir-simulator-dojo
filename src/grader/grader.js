@@ -1,7 +1,7 @@
 // Grader: combines rule checks over the action log (response actions) with the planted errors the
 // responder caught (flagged evidence) into one result object. Pure and synchronous: no network,
 // no AI, the same result every time for the same log.
-import { checkRequired, checkOrder, checkCritical, checkDeductions, timeToContainment } from './rules.js';
+import { checkRequired, checkOrder, checkCritical, checkDeductions, checkAttackerAccess, timeToContainment } from './rules.js';
 import { scoreFindings } from './findings.js';
 import { firstMatch } from '../engine/match.js';
 import { evidenceKeys } from '../engine/loader.js';
@@ -15,12 +15,13 @@ const round1 = (n) => Math.round(n * 10) / 10;
  * @param {string} p.notes       closure notes (shown in the report, not scored)
  * @param {string} p.startIso    scenario clock start (t = 0)
  * @param {object} [p.meta]      { id, title } for the report
+ * @param {Array}  [p.background] background sign-ins that fired ({ eventId, signInId, t, at, success })
  */
-export function grade({ answerKey: ak, log, notes = '', startIso, meta = {}, knownKeys = null }) {
+export function grade({ answerKey: ak, log, notes = '', startIso, meta = {}, knownKeys = null, background = [] }) {
   const required = checkRequired(ak, log);
   const order = checkOrder(ak, log);
   const critical = checkCritical(ak, log);
-  const deductions = checkDeductions(ak, log);
+  const deductions = [...checkDeductions(ak, log), ...checkAttackerAccess(ak, background)];
   const containment = timeToContainment(ak, log, startIso);
   const findings = scoreFindings(ak, log, { knownKeys });
 
@@ -53,7 +54,7 @@ export function grade({ answerKey: ak, log, notes = '', startIso, meta = {}, kno
 
   const risky = [
     ...critical.map((c) => ({ critical: true, label: c.label, message: c.message, at: c.at, t: c.t, evidence: c.evidence })),
-    ...deductions.map((d) => ({ critical: false, label: d.points ? `−${d.points} pts` : 'Caution', message: d.message, at: d.at, t: d.t })),
+    ...deductions.map((d) => ({ critical: false, label: d.points ? `−${d.points} pts` : 'Caution', message: d.message, at: d.at, t: d.t, evidence: d.evidence ?? null })),
   ];
 
   return {
@@ -92,5 +93,6 @@ export function gradeRun(engine) {
     startIso: engine.clock.startIso,
     meta: { id: engine.scenario.id, title: engine.scenario.title },
     knownKeys: evidenceKeys(engine.scenario),
+    background: engine.background,
   });
 }

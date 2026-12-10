@@ -54,6 +54,8 @@ async function execute(baseUrl, scenario, run) {
         findingsCaught: r.findings.caught, findingsTotal: r.findings.total,
         reasonsGiven: r.findings.findings.filter((f) => f.reason).length,
         falsePositives: r.findings.falsePositives.map((f) => f.decoyId ?? f.key),
+        attackerAccess: r.deductions.filter((d) => d.id.startsWith('attacker-access:')).map((d) => d.id),
+        riskyText: document.querySelector('.r-risky')?.textContent ?? '',
       };`);
     // Evidence links open the environment in read-only review mode
     result.reviewMode = await b.run(`

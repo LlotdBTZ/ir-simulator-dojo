@@ -859,6 +859,13 @@ export default {
       },
     ],
 
+    // Each attacker retry (signIn.add) that succeeds while the exercise is running costs points.
+    attackerAccess: {
+      events: ['attacker-retry-1', 'attacker-retry-2'],
+      points: 5,
+      message: 'The attacker signed in again from Singapore during the exercise: access was restored before the stolen token, password and rogue authenticator were all dealt with.',
+      evidenceLabel: 'Successful attacker sign-in from Singapore',
+    },
     deductions: [
       {
         id: 'weakened-breakglass', points: 5,

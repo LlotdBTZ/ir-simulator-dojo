@@ -578,6 +578,13 @@ export default {
       },
     ],
 
+    // Each attacker retry (signIn.add) that succeeds while the exercise is running costs points.
+    attackerAccess: {
+      events: ['replay-retry', 'device-retry'],
+      points: 5,
+      message: 'The attacker was still getting in during the exercise: the stolen token or the rogue device still worked when they tried again.',
+      evidenceLabel: 'Successful attacker sign-in',
+    },
     deductions: [
       {
         id: 'locked-out-dev', points: 5,

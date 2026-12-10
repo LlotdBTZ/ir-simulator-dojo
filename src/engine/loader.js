@@ -87,6 +87,14 @@ export function validateScenario(scn) {
     checkMatcher(d.match, `answerKey.deductions[${i}].match`, problems);
     if (d.unlessPrecededBy) checkMatcher(d.unlessPrecededBy, `answerKey.deductions[${i}].unlessPrecededBy`, problems);
   });
+  if (ak.attackerAccess) {
+    const aa = ak.attackerAccess;
+    const bg = new Set((scn.timeline ?? []).filter((ev) => ev.type === 'signIn.add').map((ev) => ev.id));
+    if (!Array.isArray(aa.events) || !aa.events.length) problems.push('answerKey.attackerAccess.events: needs a non-empty array of signIn.add event ids');
+    else for (const id of aa.events) if (!bg.has(id)) problems.push(`answerKey.attackerAccess.events: "${id}" is not a signIn.add event in the timeline`);
+    if (!(aa.points >= 0)) problems.push('answerKey.attackerAccess.points: must be a number ≥ 0');
+    if (!aa.message) problems.push('answerKey.attackerAccess.message: required');
+  }
   // Planted errors and decoys: every target must point at evidence that exists in the scenario.
   const known = evidenceKeys(scn);
   const checkTargets = (targets, where) => {

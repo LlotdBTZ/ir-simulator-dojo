@@ -592,6 +592,13 @@ export default {
       },
     ],
 
+    // Each attacker retry (signIn.add) that succeeds while the exercise is running costs points.
+    attackerAccess: {
+      events: ['backdoor-retry-1', 'backdoor-retry-2'],
+      points: 5,
+      message: 'The backdoor Global Administrator signed in again during the exercise: it had not been disabled or brought back under MFA when the attacker tried again.',
+      evidenceLabel: 'Successful sign-in by svc-sync-admin',
+    },
     deductions: [
       { id: 'removed-sam-exchange', points: 3, match: { type: 'role.removeAssignment', target: RA.samExchange.id }, message: 'Removed Sam\'s approved Exchange Administrator activation (CHG-2291) mid-migration.' },
       { id: 'disabled-new-starter', points: 3, match: { type: 'user.setAccountEnabled', target: U.np, payload: { enabled: false } }, message: 'Disabled Nina Patel, a new starter created by the HR provisioning feed.' },

@@ -3,6 +3,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { play } from './helpers.js';
+import { gradeRun } from '../src/grader/grader.js';
+import { validateScenario, ScenarioError } from '../src/engine/loader.js';
 import s1, { ids as i1 } from '../scenarios/mfa-fatigue.js';
 import s2, { ids as i2 } from '../scenarios/oauth-consent-phishing.js';
 import s3, { ids as i3 } from '../scenarios/token-theft.js';
@@ -72,5 +74,43 @@ describe('scenario 4: the backdoor admin keeps signing in', () => {
   test('removed from the MFA exclusion only: 50074; disabled: 50057', () => {
     assert.equal(liveCode(play(s4, [{ advance: 1 }, ['group.removeMember', { groupId: i4.G.excl, userId: U.bd }], { advance: 360 }]), 0), 50074);
     assert.equal(liveCode(play(s4, [{ advance: 1 }, ['user.setAccountEnabled', { userId: U.bd, enabled: false }], { advance: 360 }]), 0), 50057);
+  });
+});
+
+describe('grading: each successful attacker sign-in costs points', () => {
+  const access = (r) => r.deductions.filter((d) => d.id.startsWith('attacker-access:'));
+
+  test('scenario 2: no containment for 12 minutes, both app retries succeed: −5 each, linked to the sign-in', () => {
+    const e = play(s2, [{ advance: 721 }]);
+    const r = gradeRun(e);
+    assert.deepEqual(access(r).map((d) => [d.id, d.points]), [['attacker-access:app-retry-grace', 5], ['attacker-access:app-retry-owen', 5]]);
+    assert.equal(r.breakdown.actions.penalties, 10);
+    const risky = r.risky.find((x) => x.label === '−5 pts');
+    assert.match(risky.evidence.route, /^#\/identity\/signins\//);
+    assert.ok(e.select.signIns().some((s) => risky.evidence.route.endsWith(s.id)));
+  });
+
+  test('scenario 2: app disabled before the first retry: no attacker-access deduction', () => {
+    const r = gradeRun(play(s2, [{ advance: 1 }, ['servicePrincipal.setAccountEnabled', { servicePrincipalId: i2.SP.bad, enabled: false }], { advance: 720 }]));
+    assert.equal(access(r).length, 0);
+  });
+
+  test('scenario 1: re-enabling before revoking lets the attacker back in and costs points', () => {
+    const r = gradeRun(play(s1, [{ advance: 1 }, ['user.setAccountEnabled', { userId: i1.U.mo, enabled: true }], { advance: 360 }]));
+    assert.deepEqual(access(r).map((d) => d.id), ['attacker-access:attacker-retry-1']);
+  });
+
+  test('scenario 1: before the first retry fires there is nothing to deduct', () => {
+    assert.equal(access(gradeRun(play(s1, [{ advance: 1 }]))).length, 0);
+  });
+
+  test('scenario 3 and 4: an uncontained attacker costs up to 10 points', () => {
+    assert.equal(access(gradeRun(play(s3, [{ advance: 721 }]))).length, 2);
+    assert.equal(access(gradeRun(play(s4, [{ advance: 721 }]))).length, 2);
+  });
+
+  test('the loader rejects attackerAccess events that are not signIn.add events', () => {
+    const bad = { ...s4, answerKey: { ...s4.answerKey, attackerAccess: { ...s4.answerKey.attackerAccess, events: ['backdoor-retry-1', 'no-such-event'] } } };
+    assert.throws(() => validateScenario(bad), (e) => e instanceof ScenarioError && e.problems.some((p) => p.includes('no-such-event')));
   });
 });

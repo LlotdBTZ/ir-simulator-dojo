@@ -74,3 +74,24 @@ export function timeToContainment(answerKey, log, startIso) {
     compromiseLabel: c.compromiseLabel ?? null,
   };
 }
+
+/**
+ * Attacker access: each background sign-in listed in `answerKey.attackerAccess.events` that
+ * succeeded (the attacker was still, or again, able to get in when it fired) costs `points`.
+ * `background` is the engine's record of those sign-ins as they fired.
+ */
+export function checkAttackerAccess(answerKey, background = []) {
+  const rule = answerKey.attackerAccess;
+  if (!rule) return [];
+  const events = new Set(rule.events);
+  return background
+    .filter((b) => b.success && events.has(b.eventId))
+    .map((b) => ({
+      id: `attacker-access:${b.eventId}`,
+      message: rule.message,
+      points: rule.points ?? 0,
+      at: b.at,
+      t: b.t,
+      evidence: { route: `#/identity/signins/${b.signInId}`, label: rule.evidenceLabel ?? 'The successful sign-in' },
+    }));
+}

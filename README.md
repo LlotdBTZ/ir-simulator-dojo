@@ -40,7 +40,7 @@
 7. **Close the ticket** with closure notes covering root cause, evidence, timeline, scope, containment and recommendations. This ends the run and opens the results.
 8. **Debrief.** See which errors you caught and missed, follow the evidence links (the environment reopens read-only), compare your notes with the model answer, and **Replay**.
 
-**Scoring:** response actions (60 points: containment steps, rejecting the bad change, communicating) plus planted errors caught (40 points, minus false positives). PASS needs 70+ and no critical fail. A critical fail is a dangerous action such as approving the bad PR, and it is an automatic FAIL. Closure notes are not scored; compare them with the model answer.
+**Scoring:** response actions (60 points: containment steps, rejecting the bad change, communicating) plus planted errors caught (40 points, minus false positives). The attacker also keeps trying during the exercise: each attempt that still gets in (because you hadn't contained them yet, or let them back in) costs 5 points, and the debrief links to the sign-in. PASS needs 70+ and no critical fail. A critical fail is a dangerous action such as approving the bad PR, and it is an automatic FAIL. Closure notes are not scored; compare them with the model answer.
 
 ### Run it locally
 
