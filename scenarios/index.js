@@ -38,6 +38,15 @@ export const scenarios = [
     tags: ['Identity', 'Privileged roles', 'PIM', 'Persistence'],
     load: () => import('./privilege-escalation.js'),
   },
+  {
+    id: 'password-spray',
+    title: 'Password spray',
+    summary: 'Overnight, someone tried one password against almost every account in the company. Most attempts failed. Work out which ones didn\'t, why MFA didn\'t stop them, and close the gap before the attacker comes back.',
+    difficulty: 'Intermediate',
+    estMinutes: 25,
+    tags: ['Identity', 'Password spray', 'MFA gaps', 'Pattern analysis'],
+    load: () => import('./password-spray.js'),
+  },
 ];
 
 /** Placeholders shown on the landing page (see the roadmap in README.md). */
