@@ -1,5 +1,5 @@
 // Scenario 1 playtests: a perfect run, and a run that approves the bad PR (and flags a decoy).
-import { flagAllPlanted, flagDecoy, addReasons } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy, addReasons, attackerRetries } from '../flags.mjs';
 
 // Analyst-style reasons entered on the Findings page, matched on each flag's label.
 const REASONS = [
@@ -79,17 +79,10 @@ async function play(b, shot, { approvePr }) {
   // Restore access only after containment, then close with notes
   await b.run(`await go('#/identity/users/${ids.mo}/overview'); await click('toggle-enabled'); await click('confirm');`);
 
-  // The attacker tries again later; after full containment the retry must fail on the old password
+  // The attacker keeps trying; after full containment both attempts must fail on the old password
   let retry = null;
   if (!approvePr) {
-    retry = await b.run(`
-      const e = window.__dojo.engine;
-      const live = () => e.select.signIns().find((s) => Date.parse(s.createdDateTime) >= Date.parse(e.clock.startIso));
-      let n = 0; while (!live() && n++ < 20) await click('skip');
-      const s = live(); if (!s) return null;
-      await go('#/identity/signins/' + s.id);
-      const pane = await until(() => T('signin-detail'));
-      return { code: s.status.errorCode, ip: s.ipAddress, pane: pane.textContent };`);
+    retry = await attackerRetries(b, { count: 2 });
     await shot('attacker-retry');
   }
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4127'); await click('close-ticket');
@@ -120,7 +113,7 @@ export default {
         expect(r.missed.length === 0, `nothing missed (${r.missed.join(', ') || 'none'})`);
         expect(!r.extra.victimExcludedFromMfa, 'victim not in the MFA exclusion group');
         const rt = r.extra.retry;
-        expect(rt?.code === 50126 && rt.pane.includes('50126'), `attacker retry after containment logged as a 50126 failure (got ${rt ? rt.code : 'no retry'})`);
+        expect(JSON.stringify(rt?.codes) === '[50126,50126]' && rt.pane.includes('50126'), `the attacker's later sign-ins fail on the old password (50126) (got ${JSON.stringify(rt?.codes)})`);
       },
     },
     {

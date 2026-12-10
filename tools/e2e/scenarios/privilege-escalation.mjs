@@ -1,5 +1,5 @@
 // Scenario 4 playtests: a perfect run (backdoor first), and a run that approves PR #251 and flags a decoy.
-import { flagAllPlanted, flagDecoy } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy, attackerRetries } from '../flags.mjs';
 
 const NOTES = `Summary: confirmed privilege escalation from Alex Moreno's compromised account (203.0.113.150, Warsaw). The attacker activated Alex's standing PIM eligibility for Privileged Role Administrator, created the backdoor svc-sync-admin, made it Global Administrator, added it to CA-Exclude-MFA and disabled CA003.
 
@@ -59,6 +59,10 @@ async function playPerfect(b, shot) {
   await b.run(`await click('nav-chat'); await click('channel-sec-incidents');
     type(T('chat-input'), 'SEC-1107: confirmed privilege escalation from Alex Moreno\\'s account. Backdoor svc-sync-admin disabled and removed from Global Admin, CA003 back on, Alex contained.'); await click('chat-send');`);
 
+  // The attacker keeps trying; after this response both attempts must fail
+  const retry = await attackerRetries(b, { count: 2 });
+  await shot('attacker-retry');
+
   await b.run(`await click('nav-tickets'); await click('ticket-row-SEC-1107'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
   await b.run(`await click('confirm-close'); await until(() => T('verdict'), 8000); await wait(200);`);
@@ -69,7 +73,7 @@ async function playPerfect(b, shot) {
       backdoorRoles: s.assignmentsForPrincipal('${ids.bd}').length,
       ca003: s.policy('${ids.ca003}').state,
       breakGlassGa: s.assignmentsForPrincipal('${ids.bg}').some((a) => a.roleDefinitionId === '${ids.ga}'),
-    };`);
+    };`).then((extra) => ({ ...extra, retry }));
 }
 
 async function playApprovePr(b) {
@@ -90,6 +94,8 @@ export default {
       name: 'perfect',
       play: playPerfect,
       check(r, expect) {
+        const rt = r.extra.retry;
+        expect(JSON.stringify(rt?.codes) === JSON.stringify([50057, 50057]) && rt.pane.includes('50057'), `the backdoor admin's later sign-ins fail as disabled (50057) (got ${JSON.stringify(rt?.codes)})`);
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
         expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.reasonsGiven === r.findingsTotal, `a reason was saved for every caught error (${r.reasonsGiven}/${r.findingsTotal})`);

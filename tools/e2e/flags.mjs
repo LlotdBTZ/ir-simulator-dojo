@@ -63,3 +63,19 @@ export async function addReasons(b, reasonFor = (label) => `Suspicious: ${label.
   }
   return flags.length;
 }
+
+/**
+ * Skip ahead until the attacker's first background sign-in attempt (signIn.add) is logged, open it in
+ * the sign-in log, and return its error codes (newest first) plus the detail pane's text.
+ */
+export async function attackerRetries(b, { count = 1 } = {}) {
+  return b.run(`
+    const e = window.__dojo.engine;
+    const live = () => e.select.signIns().filter((s) => Date.parse(s.createdDateTime) >= Date.parse(e.clock.startIso));
+    let n = 0; while (live().length < ${count} && n++ < 30) await click('skip');
+    const rows = live(); if (!rows.length) return null;
+    await go('#/identity/signins/' + rows[0].id);
+    await until(() => T('signin-detail')); await click('si-tab-basic');
+    const pane = T('signin-detail');
+    return { codes: rows.map((s) => s.status.errorCode), pane: pane.textContent };`);
+}

@@ -1,5 +1,5 @@
 // Scenario 2 playtests: a perfect run, and a run that grants tenant-wide admin consent in the console (and flags a decoy).
-import { flagAllPlanted, flagDecoy } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy, attackerRetries } from '../flags.mjs';
 const NOTES = `Root cause: OAuth consent phishing (illicit consent grant). No password was stolen.
 
 Evidence: Tomas Novak, Grace Mensah and Owen Clarke consented to "KRL Secure Doc Viewer", an unverified publisher app registered in an external tenant. It holds Mail.ReadWrite, Mail.Send, Files.Read.All, Contacts.Read and offline_access, and used them in non-interactive sign-ins from 198.51.100.77 (Amsterdam) from 14:15.
@@ -63,6 +63,10 @@ async function playPerfect(b, shot) {
   await b.run(`await click('nav-findings');`);
   await shot('findings');
 
+  // The attacker keeps trying; after this response both attempts must fail
+  const retry = await attackerRetries(b, { count: 2 });
+  await shot('attacker-retry');
+
   // Close with notes
   await b.run(`await click('nav-tickets'); await click('ticket-row-HD-4188'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
@@ -74,7 +78,7 @@ async function playPerfect(b, shot) {
       appEnabled: s.servicePrincipal('${ids.app}').accountEnabled,
       grantsLeft: s.grantsFor('${ids.app}').length,
       freightlineEnabled: s.servicePrincipals().find((x) => x.displayName === 'Freightline Partner Portal').accountEnabled,
-    };`);
+    };`).then((extra) => ({ ...extra, retry }));
 }
 
 async function playAdminConsent(b) {
@@ -94,6 +98,8 @@ export default {
       name: 'perfect',
       play: playPerfect,
       check(r, expect) {
+        const rt = r.extra.retry;
+        expect(JSON.stringify(rt?.codes) === JSON.stringify([7000112, 7000112]) && rt.pane.includes('7000112'), `the malicious app's later sign-ins fail as app disabled (7000112) (got ${JSON.stringify(rt?.codes)})`);
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
         expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.reasonsGiven === r.findingsTotal, `a reason was saved for every caught error (${r.reasonsGiven}/${r.findingsTotal})`);

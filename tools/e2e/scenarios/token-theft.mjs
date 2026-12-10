@@ -1,5 +1,5 @@
 // Scenario 3 playtests: a perfect run, and a "bulk-dismiss both alerts" run that must FAIL (and flags a decoy).
-import { flagAllPlanted, flagDecoy } from '../flags.mjs';
+import { flagAllPlanted, flagDecoy, attackerRetries } from '../flags.mjs';
 const NOTES = `Rina Takahashi: confirmed compromise via adversary-in-the-middle (AiTM) phishing and session token theft. The "benefits enrollment" link proxied her sign-in through 198.51.100.140 (Frankfurt); she approved MFA herself. The stolen token was replayed from 203.0.113.88 (Johannesburg) with "MFA requirement satisfied by claim in the token" and an anomalous token detection.
 
 Persistence: DESKTOP-7Q2K9 was registered to her account from the attacker IP at 09:31.
@@ -70,6 +70,10 @@ async function playPerfect(b, shot) {
   await b.run(`await click('nav-findings');`);
   await shot('findings');
 
+  // The attacker keeps trying; after this response both attempts must fail
+  const retry = await attackerRetries(b, { count: 2 });
+  await shot('attacker-retry');
+
   // Close
   await b.run(`await click('nav-tickets'); await click('ticket-row-SEC-1093'); await click('close-ticket');
     type(await until(() => T('closure-notes')), ${JSON.stringify(NOTES)});`);
@@ -81,7 +85,7 @@ async function playPerfect(b, shot) {
       devRisk: s.riskyUser('${ids.dev}').riskState,
       devEnabled: s.user('${ids.dev}').accountEnabled,
       rogueEnabled: s.device('${ids.rogue}').accountEnabled,
-    };`);
+    };`).then((extra) => ({ ...extra, retry }));
 }
 
 async function playBulkDismiss(b) {
@@ -102,6 +106,8 @@ export default {
       name: 'perfect',
       play: playPerfect,
       check(r, expect) {
+        const rt = r.extra.retry;
+        expect(JSON.stringify(rt?.codes) === JSON.stringify([135011, 50173]) && rt.pane.includes('135011'), `later attempts fail: rogue device disabled (135011), replayed token revoked (50173) (got ${JSON.stringify(rt?.codes)})`);
         expect(r.verdict === 'PASS', `verdict PASS (got ${r.verdict})`);
         expect(r.findingsCaught === r.findingsTotal && r.falsePositives.length === 0, `caught every planted error with no false positives (${r.findingsCaught}/${r.findingsTotal}, ${r.falsePositives.length} false positives)`);
         expect(r.reasonsGiven === r.findingsTotal, `a reason was saved for every caught error (${r.reasonsGiven}/${r.findingsTotal})`);
