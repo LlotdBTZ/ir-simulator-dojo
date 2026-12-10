@@ -146,7 +146,6 @@ The full schema, the action vocabulary, matcher syntax and an annotated example 
 - [x] Scenario 2: OAuth consent phishing (enterprise apps, delegated permission grants, user consent settings)
 - [x] Scenario 3: token theft / impossible travel (risk detections, risky users, device persistence, alert triage)
 - [x] Scenario 4: privilege escalation (directory roles, PIM eligibility, backdoor admin, CA policy tampering)
-- [ ] AI teammates: dynamic chat replies behind the scripted-chat interface
 - [x] Grading by planted errors caught (flag the evidence), replacing keyword-graded notes
 - [ ] Recorded demo GIF, keyboard shortcuts, saved progress
 
