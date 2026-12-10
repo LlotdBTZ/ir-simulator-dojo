@@ -8,14 +8,18 @@ const RANGES = { '24h': 86400e3, '7d': 7 * 86400e3, all: Infinity };
 /** Service principal sign-ins: an app authenticating with its own credential, no user involved. */
 export const isAppSignIn = (s) => (s.signInEventTypes ?? []).includes('servicePrincipal');
 const who = (s) => (isAppSignIn(s) ? s.servicePrincipalName : s.userDisplayName);
+// signIn.authenticationProtocol / originalTransferMethod (beta), as labelled in the console
+export const PROTOCOL_LABELS = { none: 'None', oAuth2: 'OAuth 2.0', ropc: 'ROPC', wsFederation: 'WS-Federation', saml20: 'SAML 2.0', deviceCode: 'Device code', authenticationTransfer: 'Authentication transfer', nativeAuth: 'Native auth' };
+const TRANSFER_LABELS = { none: 'None', deviceCodeFlow: 'Device code flow', authenticationTransfer: 'Authentication transfer' };
 const CREDENTIAL_TYPES = { clientSecret: 'Client secret', certificate: 'Certificate', clientAssertion: 'Client assertion', federatedIdentityCredential: 'Federated identity credential', managedIdentity: 'Managed identity', none: 'None' };
 
 export function renderSignIns(el, ctx, rest) {
   const selectedId = rest[0];
   const all = ctx.select.signIns();
-  const st = ctx.state('idc.signins', { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all', code: '' });
+  const st = ctx.state('idc.signins', { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all', code: '', protocol: 'all' });
   const now = Date.parse(ctx.now());
   const apps = [...new Set(all.map((s) => s.appDisplayName))].sort();
+  const protocols = [...new Set(all.map((s) => s.authenticationProtocol).filter(Boolean))].sort();
 
   const rows = all.filter((s) => {
     if (now - Date.parse(s.createdDateTime) > RANGES[st.range]) return false;
@@ -26,6 +30,7 @@ export function renderSignIns(el, ctx, rest) {
     if (st.app !== 'all' && s.appDisplayName !== st.app) return false;
     if (st.kind === 'serviceprincipal' ? !isAppSignIn(s) : st.kind !== 'all' && (isAppSignIn(s) || (st.kind === 'interactive') !== (s.isInteractive !== false))) return false;
     if (st.code.trim() && !String(s.status.errorCode).startsWith(st.code.trim())) return false;
+    if (st.protocol !== 'all' && (s.authenticationProtocol ?? '') !== st.protocol) return false;
     return true;
   });
 
@@ -51,9 +56,10 @@ export function renderSignIns(el, ctx, rest) {
       select('app', 'Application', [['all', 'All'], ...apps.map((a) => [a, a])]),
       select('kind', 'Sign-in type', [['all', 'All'], ['interactive', 'Interactive user'], ['noninteractive', 'Non-interactive user'], ['serviceprincipal', 'Service principal']]),
       text('code', 'Error code', 'e.g. 50126'),
+      protocols.length ? select('protocol', 'Authentication protocol', [['all', 'All'], ...protocols.map((p) => [p, PROTOCOL_LABELS[p] ?? p])]) : null,
       h('div', { class: 'filters-foot' },
         h('span', { class: 'muted small' }, `${rows.length} of ${all.length} sign-ins`),
-        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { Object.assign(st, { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all', code: '' }); ctx.rerender(); } }, 'Reset filters'))),
+        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { Object.assign(st, { user: '', status: 'all', ip: '', location: '', app: 'all', range: '7d', kind: 'all', code: '', protocol: 'all' }); ctx.rerender(); } }, 'Reset filters'))),
     h('div', { class: ['split', selected && 'split-open'] },
       h('div', { class: 'card split-main', dataset: { scroll: 'si-table' } }, signInTable(ctx, rows, selectedId, (s) => `#/identity/signins/${s.id}`)),
       selected ? signInDetail(ctx, selected, '#/identity/signins') : null));
@@ -192,6 +198,8 @@ export function signInDetail(ctx, s, closeHref) {
         ['Application', s.appDisplayName],
         ['Resource', s.resourceDisplayName],
         ['Client app', s.clientAppUsed],
+        s.authenticationProtocol ? ['Authentication protocol', PROTOCOL_LABELS[s.authenticationProtocol] ?? s.authenticationProtocol] : null,
+        s.originalTransferMethod ? ['Original transfer method', TRANSFER_LABELS[s.originalTransferMethod] ?? s.originalTransferMethod] : null,
         ['Interactive', yesNo(s.isInteractive)],
         ['Status', statusBadge(s)],
         ['Sign-in error code', String(s.status.errorCode)],

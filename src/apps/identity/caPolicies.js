@@ -4,6 +4,7 @@ import { fmtDateTime, CA_STATE_LABELS } from '../../ui/format.js';
 
 const stateBadge = (s) => badge(CA_STATE_LABELS[s] ?? s, s === 'enabled' ? 'ok' : s === 'disabled' ? '' : 'warn');
 const CONTROL_LABELS = { mfa: 'Require multifactor authentication', block: 'Block access', compliantDevice: 'Require device to be marked as compliant', domainJoinedDevice: 'Require hybrid joined device' };
+const FLOW_LABELS = { deviceCodeFlow: 'Device code flow', authenticationTransfer: 'Authentication transfer' };
 const CLIENT_LABELS = { all: 'All client apps', browser: 'Browser', mobileAppsAndDesktopClients: 'Mobile apps and desktop clients', exchangeActiveSync: 'Exchange ActiveSync clients', other: 'Other (legacy) clients' };
 
 /** Change the policy state (On / Off / Report-only); confirmed and logged. */
@@ -136,5 +137,8 @@ function renderPolicy(el, ctx, policyId) {
           ['Sign-in risk', p.conditions.signInRiskLevels.length ? p.conditions.signInRiskLevels.join(', ') : 'Not configured'],
           ['User risk', p.conditions.userRiskLevels.length ? p.conditions.userRiskLevels.join(', ') : 'Not configured'],
           ['Locations', p.conditions.locations ? 'Configured' : 'Not configured'],
+          ['Authentication flows', p.conditions.authenticationFlows?.transferMethods
+            ? String(p.conditions.authenticationFlows.transferMethods).split(',').map((m) => FLOW_LABELS[m.trim()] ?? m.trim()).join(', ')
+            : 'Not configured'],
         ]))));
 }
