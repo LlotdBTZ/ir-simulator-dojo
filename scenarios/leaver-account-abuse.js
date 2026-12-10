@@ -66,7 +66,7 @@ const users = [
   user(U.oc, 'owen.clarke', 'Owen Clarke', 'Operations Manager', 'Operations'),
   // Left on 30 October; his account was never disabled. His Authenticator is on his personal phone.
   user(U.do, 'daniel.ortiz', 'Daniel Ortiz', 'Fleet Coordinator', 'Operations', {
-    manager: U.oc, employeeLeaveDateTime: '2026-10-30T22:00:00Z', lastPasswordChangeDateTime: '2026-08-03T14:00:00Z',
+    manager: U.oc, employeeLeaveDateTime: '2026-10-30T22:00:00Z', lastPasswordChangeDateTime: '2026-08-03T14:00:00Z', signInSessionsValidFromDateTime: '2026-08-03T14:00:00Z',
     authenticationMethods: [
       { id: gid('am:daniel.ortiz:pw'), '@odata.type': '#microsoft.graph.passwordAuthenticationMethod', createdDateTime: '2026-08-03T14:00:00Z' },
       { id: M.doPhone, '@odata.type': '#microsoft.graph.microsoftAuthenticatorAuthenticationMethod', displayName: 'iPhone 13 (personal)', deviceTag: 'SoftwareTokenActivated', phoneAppVersion: '6.9.9', createdDateTime: '2024-05-20T14:00:00Z' },

@@ -30,7 +30,7 @@ export function renderUsers(el, ctx) {
     .filter((u) => !q || `${u.displayName} ${u.userPrincipalName} ${u.department ?? ''} ${u.jobTitle ?? ''}`.toLowerCase().includes(q))
     .filter(inView)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
-  const viewSel = h('select', { class: 'select', 'aria-label': 'Users view', dataset: { key: 'idc-users-view' }, onchange: (e) => { st.view = e.target.value; ctx.rerender(); } },
+  const viewSel = h('select', { class: 'select', style: { maxWidth: '340px' }, 'aria-label': 'Users view', dataset: { key: 'idc-users-view' }, onchange: (e) => { st.view = e.target.value; ctx.rerender(); } },
     VIEWS.map(([v, l]) => h('option', { value: v, selected: st.view === v }, l)));
   const leave = (u) => {
     if (!u.employeeLeaveDateTime) return '—';
